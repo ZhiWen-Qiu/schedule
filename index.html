@@ -354,6 +354,10 @@ form.add input:disabled,form.add select:disabled{opacity:.5}
 .setbox .sbtn{display:flex;align-items:center;gap:8px;justify-content:flex-start}
 .setbox .sbtn[hidden]{display:none}
 .mobonly{display:none!important}
+/* ---- 電腦版：時間表不要時段標題列、不要捲軸（滾輪照樣可以捲） ---- */
+body:not(.mob) .grid thead{display:none}
+body:not(.mob) .gridwrap{scrollbar-width:none}
+body:not(.mob) .gridwrap::-webkit-scrollbar{display:none}
 /* ---- 手機版（body.mob，寬度 ≤ 700px） ---- */
 body.mob{padding:env(safe-area-inset-top) 0 calc(58px + env(safe-area-inset-bottom)) 0!important}
 body.mob .mobonly{display:inline-flex!important}
