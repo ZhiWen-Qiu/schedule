@@ -2106,9 +2106,18 @@ function applyPin(){
     b.title = (on ? '已釘住：點別的地方不會自動縮小（再按一次取消）' : '釘住：點別的地方也不會自動縮小') + ' (K)';
   }
 }
-function togglePin(){ layout.pinned = !layout.pinned; applyPin(); saveLayout(); toast(icon('pin',15)+(layout.pinned?' 已釘住，不會自動縮小':' 取消釘住')); }
+function togglePin(){ layout.pinned = !layout.pinned; applyPin(); tellLauncher(); saveLayout(); toast(icon('pin',15)+(layout.pinned?' 已釘住，不會自動縮小':' 取消釘住')); }
 document.querySelectorAll('.pinbtn').forEach(b=>b.onclick=()=>{ b.blur(); togglePin(); });
 applyPin();
+// 標題列模式下視窗標題固定是「Schedule」，📌 傳不過去，所以直接告訴本機的 ScheduleLauncher（只連 127.0.0.1，不會連到外面）
+// 只有電腦上安裝的 App 視窗才送；Launcher 沒在跑就什麼都不會發生
+const IS_DESKTOP_APP = /Windows/.test(navigator.userAgent) && matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)').matches;
+function tellLauncher(){
+  if(!IS_DESKTOP_APP) return;
+  fetch('http://127.0.0.1:47391/pin?on='+(layout.pinned?1:0), {cache:'no-store'}).catch(()=>{});
+}
+tellLauncher();
+window.addEventListener('focus', tellLauncher);   // Launcher 比 App 晚開也沒關係：每次回到這個視窗都再對一次
 
 /* ===== 錢和資源頁 ===== */
 const itemTot = x => (x.amt||0)*(x.n||0);

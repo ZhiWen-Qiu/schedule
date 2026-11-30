@@ -8,6 +8,8 @@ using System.Threading;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
+using System.Net;
+using System.Net.Sockets;
 
 static class ScheduleLauncher {
   delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time);
@@ -59,13 +61,40 @@ static class ScheduleLauncher {
     string t = Title(hwnd);
     if (IsSchedule(hwnd, t)) { last = hwnd; return; }
     if (last == IntPtr.Zero || GoogleLogin.IsMatch(t)) return;          // Google 登入的小視窗閃一下時不要縮小
-    if (IsWindow(last) && Title(last).Contains("📌")) { last = IntPtr.Zero; return; }   // App 裡按了釘子（標題有 📌）→ 不縮小
+    if (pinned || (IsWindow(last) && Title(last).Contains("📌"))) { last = IntPtr.Zero; return; }   // App 裡按了釘子 → 不縮小
     if (IsWindow(last) && !IsIconic(last)) ShowWindowAsync(last, 6);    // 6 = 縮小
     last = IntPtr.Zero;
   }
   static void OnDestroy(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time) {
     if (obj != 0) return;                                               // 只看「整個視窗」被關掉
     if (FindSchedule() == IntPtr.Zero) PostQuitMessage(0);              // Schedule 都關了 → 結束
+  }
+
+  // 釘住的狀態：App 按釘子時會送 http://127.0.0.1:47391/pin?on=1 或 0 過來
+  // 只聽本機（127.0.0.1），外面的電腦連不到；收到的只有「有沒有釘住」這一個開關
+  // （標題列模式下視窗標題固定是 Schedule，沒辦法用標題傳暗號，所以改用這個）
+  const int PinPort = 47391;
+  static volatile bool pinned = false;
+  static void ServePin() {
+    TcpListener l;
+    try { l = new TcpListener(IPAddress.Loopback, PinPort); l.Start(); } catch { return; }   // 被別的程式佔用就算了
+    while (true) {
+      try {
+        using (var c = l.AcceptTcpClient()) {
+          c.ReceiveTimeout = 2000; c.SendTimeout = 2000;
+          var s = c.GetStream(); var buf = new byte[2048];
+          int n = s.Read(buf, 0, buf.Length);
+          string first = Encoding.ASCII.GetString(buf, 0, Math.Max(0, n)).Split('\n')[0];
+          if (first.StartsWith("GET /pin?on=1")) pinned = true;
+          else if (first.StartsWith("GET /pin?on=0")) pinned = false;
+          string body = pinned ? "1" : "0";
+          string resp = "HTTP/1.1 200 OK\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Private-Network: true\r\n"
+            + "Access-Control-Allow-Methods: GET, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nCache-Control: no-store\r\n"
+            + "Content-Type: text/plain\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n" + body;
+          var o = Encoding.ASCII.GetBytes(resp); s.Write(o, 0, o.Length);
+        }
+      } catch { }
+    }
   }
 
   static string Quote(string a) { return a.IndexOfAny(new[] { ' ', '\t', '"' }) >= 0 ? "\"" + a.Replace("\"", "\\\"") + "\"" : a; }
@@ -85,6 +114,7 @@ static class ScheduleLauncher {
     bool created;
     var mutex = new Mutex(true, "Local\\ScheduleLauncher", out created);
     if (!created) return 0;                                            // 已經有一個在待命了
+    new Thread(ServePin) { IsBackground = true }.Start();             // 一開始就聽，App 載入時會把釘住狀態送過來
 
     IntPtr w = IntPtr.Zero;                                            // 等 Schedule 視窗出現（最多 30 秒）
     for (int i = 0; i < 100 && w == IntPtr.Zero; i++) { Thread.Sleep(300); w = FindSchedule(); }
