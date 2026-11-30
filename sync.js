@@ -80,6 +80,48 @@ function disconnect(){
   setState('off');
 }
 
+/* ---- 打開 App 時自動連線一次（整頁跳到 Google 再馬上跳回來，不用點） ----
+   彈出視窗一定要點了才能開，所以第一次改用「整頁跳轉」：之前同意過的話，Google 不會問任何東西，約一秒就帶著權杖跳回來。
+   - 只在「連過的裝置」、「這個視窗第一次打開」時做一次；失敗（例如 Google 要你重新登入）就退回「點一下畫面連線」，不會一直跳
+   - iPhone 的主畫面 App 跳出去會開到 Safari、回不來，所以 iPhone 不做這個，維持點一下
+   - 權杖在網址的 # 後面（不會送到任何伺服器），一回來就立刻從網址拿掉 */
+const AUTH = 'https://accounts.google.com/o/oauth2/v2/auth', AUTO_KEY = 'schedule.autoAuth';
+function redirectUri(){ return location.origin + location.pathname.replace(/index\.html$/, ''); }
+function canAutoRedirect(){
+  if(!/^https?:$/.test(location.protocol)) return false;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  return !ios;
+}
+function takeTokenFromUrl(){
+  if(!/(^#|&)(access_token|error)=/.test(location.hash)) return;
+  const p = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname + location.search);   // 馬上把權杖從網址拿掉
+  let st = null;
+  try{ st = sessionStorage.getItem(AUTO_KEY+'.state'); sessionStorage.removeItem(AUTO_KEY+'.state'); }catch(e){}
+  if(!st || p.get('state') !== st) return;                                // 不是這個 App 發出去的，不收
+  const tk = p.get('access_token');
+  if(tk && (p.get('scope')||'').includes('drive.appdata')){
+    token = tk; tokenExp = Date.now() + (Number(p.get('expires_in')||3600) - 60)*1000;
+    meta.connected = true; saveMeta();
+  }
+}
+function autoRedirect(){
+  if(hasToken() || !meta.connected || !canAutoRedirect()) return false;
+  try{
+    if(sessionStorage.getItem(AUTO_KEY)) return false;                    // 這個視窗試過了 → 不再跳（避免一直跳來跳去）
+    sessionStorage.setItem(AUTO_KEY, '1');
+    const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem(AUTO_KEY+'.state', state);
+    const q = new URLSearchParams({client_id: CLIENT_ID, redirect_uri: redirectUri(), response_type: 'token', scope: SCOPE,
+      prompt: 'none', include_granted_scopes: 'true', state});
+    if(meta.hint) q.set('login_hint', meta.hint);
+    location.replace(AUTH + '?' + q);
+    return true;
+  }catch(e){ return false; }
+}
+takeTokenFromUrl();
+const redirecting = autoRedirect();   // 要跳的話，趁畫面還沒畫出來就先跳
+
 /* ---- Drive API ---- */
 async function api(url, opts){
   opts = opts || {};
@@ -194,7 +236,9 @@ function restoreBackup(){
 
 function init(h){
   hooks = h;
+  if(redirecting) return;   // 正在跳去 Google，回來會重新載入
   setState(idleState());
+  if(hasToken()) setTimeout(sync, 0);   // 自動連線成功帶回來的權杖：直接同步
   loadGis().then(initClient).catch(()=>{});
   setInterval(()=>{ if(document.visibilityState === 'visible' && hasToken()) sync(); }, PULL_MS);
   document.addEventListener('visibilitychange', ()=>{ if(hasToken()) sync(); });   // 切回來就拉、切走就推
