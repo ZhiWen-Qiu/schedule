@@ -1,0 +1,4 @@
+schedule-import.json
+*.backup.json
+.claude/
+*.local.*

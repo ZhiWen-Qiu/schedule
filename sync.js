@@ -1,0 +1,181 @@
+/* ===== Google Drive 同步 =====
+   資料存在 Google Drive 的 appDataFolder（這個 app 專屬的隱藏資料夾，雲端硬碟裡看不到，也碰不到你其他的檔案）
+   - 權杖只放在記憶體，大約 1 小時過期；過期或重新開啟後點雲朵按鈕重新連線
+   - 兩台裝置都改過：採用比較新的那份，另一份存成備份（設定裡可以還原） */
+(function(){
+const CLIENT_ID = '1057163427862-eggopprdrjhfisnkpdpsqjh5i60ju4kb.apps.googleusercontent.com';
+const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const FILE = 'schedule.json';
+const META_KEY = 'schedule.sync', BACKUP_KEY = 'schedule.backup';
+const API = 'https://www.googleapis.com/drive/v3', UP = 'https://www.googleapis.com/upload/drive/v3';
+const PULL_MS = 60*1000, PUSH_DELAY = 2500;
+
+let meta = {};
+try{ meta = JSON.parse(localStorage.getItem(META_KEY)) || {}; }catch(e){}
+function saveMeta(){ try{ localStorage.setItem(META_KEY, JSON.stringify(meta)); }catch(e){} }
+
+let hooks = null, tokenClient = null, token = null, tokenExp = 0;
+let busy = false, again = false, pushTimer = null, state = 'off', lastErr = '';
+
+function setState(s, err){ state = s; lastErr = err || ''; hooks && hooks.onStatus(s, lastErr, !!meta.dirty); }
+const idleState = ()=> hasToken() ? 'ok' : (meta.connected ? 'login' : 'off');
+const hasToken = ()=> !!token && Date.now() < tokenExp;
+
+/* ---- 登入（Google Identity Services，權杖模式） ---- */
+function loadGis(){
+  if(window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  return new Promise((res, rej)=>{
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client'; s.async = true;
+    s.onload = ()=>res(); s.onerror = ()=>rej(new Error('無法載入 Google 登入'));
+    document.head.appendChild(s);
+  });
+}
+function initClient(){
+  if(tokenClient || !(window.google && google.accounts && google.accounts.oauth2)) return;
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID, scope: SCOPE,
+    callback: r=>{
+      if(r.error){ setState('error', r.error_description || r.error); return; }
+      if(!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)){ setState('error', '沒有給 Google Drive 的權限'); return; }
+      token = r.access_token; tokenExp = Date.now() + (Number(r.expires_in||3600) - 60)*1000;
+      meta.connected = true; saveMeta();
+      sync();
+    },
+    error_callback: e=>{ setState(idleState(), ''); if(e && e.type && e.type!=='popup_closed') hooks.toast('Google 登入失敗：'+e.type); },
+  });
+}
+// 一定要在點擊當下直接呼叫（不能先 await），不然彈出視窗會被擋
+function connect(){
+  initClient();
+  if(!tokenClient){ hooks.toast('Google 登入還在載入，等一下再按一次'); loadGis().then(initClient).catch(()=>{}); return; }
+  tokenClient.requestAccessToken({prompt: ''});
+}
+function disconnect(){
+  if(token){ try{ google.accounts.oauth2.revoke(token, ()=>{}); }catch(e){} }
+  token = null; tokenExp = 0; clearTimeout(pushTimer);
+  meta = {}; saveMeta();     // 下次連線當成第一次同步（兩邊不同會先問）
+  setState('off');
+}
+
+/* ---- Drive API ---- */
+async function api(url, opts){
+  opts = opts || {};
+  const r = await fetch(url, {...opts, headers: {...(opts.headers||{}), Authorization: 'Bearer '+token}});
+  if(r.status === 401){ token = null; const e = new Error('登入過期'); e.auth = true; throw e; }
+  if(!r.ok){ const e = new Error('Google Drive 回應 '+r.status); e.status = r.status; throw e; }
+  return r;
+}
+async function findFile(){
+  if(meta.fileId) return;
+  const q = encodeURIComponent("name='"+FILE+"' and trashed=false");
+  const r = await api(API+'/files?spaces=appDataFolder&q='+q+'&orderBy=modifiedTime%20desc&fields=files(id)');
+  const f = (await r.json()).files || [];
+  if(f.length){ meta.fileId = f[0].id; saveMeta(); }
+}
+async function download(){
+  const r = await api(API+'/files/'+meta.fileId+'?alt=media', {cache: 'no-store'});
+  try{ return JSON.parse(await r.text()); }catch(e){ return null; }
+}
+async function upload(body){
+  if(meta.fileId){
+    await api(UP+'/files/'+meta.fileId+'?uploadType=media', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body});
+    return;
+  }
+  const b = 'sched'+Math.random().toString(36).slice(2);
+  const multi = '--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'
+    + JSON.stringify({name: FILE, parents: ['appDataFolder']}) + '\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'
+    + body + '\r\n--'+b+'--';
+  const r = await api(UP+'/files?uploadType=multipart&fields=id', {method: 'POST', headers: {'Content-Type': 'multipart/related; boundary='+b}, body: multi});
+  meta.fileId = (await r.json()).id; saveMeta();
+}
+
+/* ---- 同步 ---- */
+function backup(json, from){ try{ localStorage.setItem(BACKUP_KEY, JSON.stringify({json, from, at: Date.now()})); }catch(e){} }
+function backupInfo(){ try{ const b = JSON.parse(localStorage.getItem(BACKUP_KEY)); return b && b.json ? {from: b.from, at: b.at} : null; }catch(e){ return null; } }
+
+function applyRemote(remote){
+  hooks.apply(JSON.stringify(remote.data));
+  meta.remoteUpdated = remote.updated; meta.localUpdated = remote.updated; meta.dirty = false; saveMeta();
+}
+async function push(localJSON){
+  const updated = Math.max(meta.localUpdated || Date.now(), (meta.remoteUpdated || 0) + 1);
+  await upload('{"app":"schedule","v":1,"updated":'+updated+',"data":'+localJSON+'}');
+  meta.remoteUpdated = updated;
+  if(hooks.get() === localJSON) meta.dirty = false; else again = true;   // 上傳途中又改了 → 再傳一次
+  saveMeta();
+}
+const when = t => { const d = new Date(t); return (d.getMonth()+1)+'/'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
+
+async function syncOnce(){
+  await findFile();
+  const localJSON = hooks.get();
+  if(!meta.fileId){ await push(localJSON); return; }          // 雲端還沒有資料 → 傳上去
+  let remote;
+  try{ remote = await download(); }
+  catch(e){ if(e.status !== 404) throw e; meta.fileId = null; saveMeta(); await push(localJSON); return; }
+  if(!remote || !remote.data || !remote.data.tasks){ await push(localJSON); return; }
+  if(remote.updated === meta.remoteUpdated){ if(meta.dirty) await push(localJSON); return; }   // 雲端沒變
+
+  // 雲端被別台裝置改過
+  const remoteJSON = JSON.stringify(remote.data);
+  if(remoteJSON === localJSON){ meta.remoteUpdated = remote.updated; meta.dirty = false; saveMeta(); return; }
+  if(meta.remoteUpdated == null){                               // 這台第一次同步
+    if(hooks.isEmpty() || confirm('Google Drive 上已經有資料（最後更新 '+when(remote.updated)+'），和這台裝置的不一樣。\n\n確定：用雲端的資料取代這台裝置\n取消：用這台裝置的資料覆蓋雲端\n\n被取代的那份會存成備份，可以在設定裡還原。')){
+      backup(localJSON, '這台裝置'); applyRemote(remote);
+    } else { backup(remoteJSON, '雲端'); await push(localJSON); }
+    return;
+  }
+  if(!meta.dirty){ if(!hooks.typing()) applyRemote(remote); return; }   // 只有雲端改 → 套用（正在打字就等下一次）
+  // 兩邊都改了：比較新的贏
+  if(remote.updated > (meta.localUpdated || 0)){
+    backup(localJSON, '這台裝置'); applyRemote(remote);
+    hooks.toast('兩邊都有修改，採用比較新的雲端版本；這台的版本存成備份');
+  } else {
+    backup(remoteJSON, '雲端'); await push(localJSON);
+    hooks.toast('兩邊都有修改，採用比較新的這台版本；雲端舊版本存成備份');
+  }
+}
+async function sync(){
+  if(!hooks) return;
+  if(busy){ again = true; return; }
+  clearTimeout(pushTimer);
+  if(!hasToken()){ setState(idleState()); return; }
+  busy = true; setState('busy');
+  try{
+    do{ again = false; await syncOnce(); } while(again);
+    setState('ok');
+  }catch(e){
+    if(e.auth) setState('login');
+    else setState('error', e.message || String(e));
+  }
+  busy = false;
+}
+
+// 本機存檔時呼叫
+function changed(){
+  meta.dirty = true; meta.localUpdated = Date.now(); saveMeta();
+  if(hasToken()){ clearTimeout(pushTimer); pushTimer = setTimeout(sync, PUSH_DELAY); }
+  setState(state === 'busy' ? 'busy' : idleState(), lastErr);
+}
+function restoreBackup(){
+  let b = null; try{ b = JSON.parse(localStorage.getItem(BACKUP_KEY)); }catch(e){}
+  if(!b || !b.json) return;
+  if(!confirm('用備份（'+b.from+'，'+when(b.at)+'）取代目前的資料？\n目前的資料會變成新的備份。')) return;
+  const cur = hooks.get();
+  hooks.apply(b.json);
+  backup(cur, '還原前');
+  changed();
+}
+
+function init(h){
+  hooks = h;
+  setState(idleState());
+  loadGis().then(initClient).catch(()=>{});
+  setInterval(()=>{ if(document.visibilityState === 'visible' && hasToken()) sync(); }, PULL_MS);
+  document.addEventListener('visibilitychange', ()=>{ if(hasToken()) sync(); });   // 切回來就拉、切走就推
+}
+
+window.Sync = {init, changed, connect, disconnect, sync, restoreBackup, backupInfo,
+  get state(){ return state; }, get connected(){ return !!meta.connected; }, get dirty(){ return !!meta.dirty; }, hasToken};
+})();
