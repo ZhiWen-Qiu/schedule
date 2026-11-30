@@ -397,6 +397,25 @@ body.mob .list{overflow-x:hidden}
 body.mob .meta{gap:4px 10px}
 body.mob [title]{-webkit-touch-callout:none}
 body.mob .kbox{max-width:calc(100vw - 24px)}
+/* 手感：點了有回饋、不會雙擊放大、不會整頁回彈、介面文字不會被長按選取 */
+body.mob{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+body.mob button,body.mob .cell,body.mob .chip,body.mob .tab,body.mob .ptab,body.mob .task,body.mob .ev-item,body.mob .mcard{touch-action:manipulation}
+body.mob header,body.mob .chips,body.mob .grid,body.mob .sechead,body.mob h2,body.mob .task .top,body.mob .meta,body.mob .brow{-webkit-user-select:none;user-select:none}
+body.mob button:active,body.mob .grid td.cell:active,body.mob .chip:active,body.mob .mcard:active{opacity:.55}
+@media (hover:none){ .grid td.cell:hover{background:inherit} .ib:hover{border-color:transparent;background:none} }
+body.mob .mrow .grip{visibility:hidden}
+/* 打字時把下面的導覽列收起來，畫面比較大 */
+body.mob:has(:is(input:not([type=checkbox]):not([type=date]),textarea):focus) header{display:none}
+/* 新增／編輯表單：從下面滑上來的面板 */
+#sheetBg{display:none}
+body.mob.sheet-open #sheetBg{display:block;position:fixed;inset:0;z-index:54;background:rgba(0,0,0,.45);animation:fadein .2s}
+body.mob form.add:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:55;margin:0;max-height:calc(100dvh - env(safe-area-inset-top) - 24px);overflow:auto;overscroll-behavior:contain;
+  border:none;border-radius:16px 16px 0 0;padding:24px 14px calc(14px + env(safe-area-inset-bottom));background:var(--panel);box-shadow:0 -8px 30px rgba(0,0,0,.35);animation:sheetup .22s ease-out}
+body.mob form.add::before{content:"";position:absolute;top:9px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line2)}
+body.mob form.add input,body.mob form.add select{min-height:40px}
+body.mob form.add .actions.right button.primary{min-height:44px;min-width:50%}
+@keyframes sheetup{from{transform:translateY(100%)}}
+@keyframes fadein{from{opacity:0}}
 </style>
 </head>
 <body>
@@ -416,6 +435,7 @@ body.mob .kbox{max-width:calc(100vw - 24px)}
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <button class="ib lg" id="setBtn" title="設定"><i data-i="sliders"></i></button>
 </header>
+<div id="sheetBg"></div>
 <div id="alerts"></div>
 <div id="toast" hidden></div>
 <div id="keysPop" hidden><div class="kbox" id="keysBox"></div></div>
@@ -1803,6 +1823,12 @@ function applyFormVis(){
   $('form').hidden = $('evForm').hidden = layout.hideForm;
   $('formBtn').classList.toggle('on', !layout.hideForm);
   setBtn($('formBtn'), layout.hideForm ? 'plus' : 'minus', layout.hideForm ? '顯示新增表單' : '收起新增表單');
+  updSheet();
+}
+// 手機：表單打開時變成下面滑上來的面板，後面蓋一層暗色（點暗色 = 關掉，不會點到後面的東西）
+function updSheet(){
+  const pane = [...document.querySelectorAll('.pane')].find(p=>!p.hidden)?.id;
+  document.body.classList.toggle('sheet-open', isMob() && !layout.hideForm && !layout.page && (layout.mv||'a')==='b' && (pane==='paneTasks' || pane==='paneEvents'));
 }
 function showForm(){ if(layout.hideForm){ layout.hideForm=false; applyFormVis(); saveLayout(); } }
 // 點表單以外的地方就收起表單（正在編輯的話順便取消編輯；新增到一半的內容會留著）
@@ -1814,6 +1840,7 @@ document.addEventListener('pointerdown', e=>{
 }, true);
 $('formBtn').onclick = ()=>{ layout.hideForm = !layout.hideForm; applyFormVis(); saveLayout(); };
 applyLayout();
+if(isMob()) layout.hideForm = true;   // 手機打開時表單一律先收起來
 applyFormVis();
 
 /* ===== 備忘錄 ===== */
@@ -1878,6 +1905,7 @@ function applyPage(){
   const pane = [...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
   document.querySelectorAll('.ptab').forEach(b=>b.classList.toggle('on', b.dataset.page===p
     && (!isMob() || p || ((layout.mv||'a')===b.dataset.mv && (b.dataset.mv==='a' || b.dataset.tab===pane || (pane==='paneBlocks' && b.dataset.tab==='paneTasks'))))));
+  updSheet();
 }
 // 手機：時間表（a）和任務／事件（b）一次只顯示一塊
 let mobGridShown = false;
