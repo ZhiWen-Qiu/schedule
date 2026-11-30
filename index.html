@@ -403,7 +403,19 @@ body.mob button,body.mob .cell,body.mob .chip,body.mob .tab,body.mob .ptab,body.
 body.mob header,body.mob .chips,body.mob .grid,body.mob .sechead,body.mob h2,body.mob .task .top,body.mob .meta,body.mob .brow{-webkit-user-select:none;user-select:none}
 body.mob button:active,body.mob .grid td.cell:active,body.mob .chip:active,body.mob .mcard:active{opacity:.55}
 @media (hover:none){ .grid td.cell:hover{background:inherit} .ib:hover{border-color:transparent;background:none} }
-body.mob .mrow .grip{visibility:hidden}
+body.mob .mrow span.grip{opacity:.6;touch-action:none}
+/* 長按拖曳：跟著手指的小卡片（綠框 = 這裡可以放） */
+#tghost{position:fixed;left:0;top:0;z-index:80;pointer-events:none;margin:-58px 0 0 -24px;max-width:62vw;padding:7px 12px;border:2px solid var(--line2);border-left-width:5px;border-radius:10px;
+  background:var(--panel);color:var(--text);font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:.96}
+#tghost.ok{border-color:var(--p3)}
+#toast span svg{vertical-align:-2px}
+/* 左右滑動換頁的動畫 */
+body.mob.sw-l :is(#main,#money,#memo){animation:swl .24s ease-out}
+body.mob.sw-r :is(#main,#money,#memo){animation:swr .24s ease-out}
+@keyframes swl{from{transform:translateX(36px);opacity:.3}}
+@keyframes swr{from{transform:translateX(-36px);opacity:.3}}
+body.tdragging,body.tdragging *{-webkit-user-select:none!important;user-select:none!important}
+body.tdragging header .ptab:not(.on){outline:1px dashed var(--line2);outline-offset:-4px;border-radius:8px}
 /* 打字時把下面的導覽列收起來，畫面比較大 */
 body.mob:has(:is(input:not([type=checkbox]):not([type=date]),textarea):focus) header{display:none}
 /* 新增／編輯表單：從下面滑上來的面板 */
@@ -414,6 +426,9 @@ body.mob form.add:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:5
 body.mob form.add::before{content:"";position:absolute;top:9px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:var(--line2)}
 body.mob form.add input,body.mob form.add select{min-height:40px}
 body.mob form.add .actions.right button.primary{min-height:44px;min-width:50%}
+body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px;min-height:44px;justify-content:center}
+#clipBar{display:inline-flex;align-items:center;gap:2px;padding:0 2px 0 8px;margin-left:6px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent)}
+#clipBar[hidden]{display:none}
 @keyframes sheetup{from{transform:translateY(100%)}}
 @keyframes fadein{from{opacity:0}}
 </style>
@@ -460,6 +475,7 @@ body.mob form.add .actions.right button.primary{min-height:44px;min-width:50%}
       <button class="ib" id="planBtn" title="自動排定有 deadline 的任務 (P)"><i data-i="wand"></i></button>
       <button class="ib" id="undoBtn" title="復原 (Ctrl+Z)"><i data-i="undo"></i></button>
       <button class="ib" id="redoBtn" title="重做 (Ctrl+Y)"><i data-i="redo"></i></button>
+      <span id="clipBar" hidden title="已複製格子：在別的格子選「貼到這格」"><i data-i="copy"></i><button class="ib" id="clipX" title="取消複製"><i data-i="x"></i></button></span>
       <span id="planBar" hidden><button class="ib" id="planReroll" title="重新推薦一個安排 (P)"><i data-i="wand"></i></button><b id="planCount"></b>
         <button class="ib" id="planCancel" title="取消這個安排 (Esc)"><i data-i="x"></i></button>
         <button class="primary" id="planSave" title="儲存這個安排 (Enter)"><i data-i="check"></i></button></span>
@@ -914,6 +930,7 @@ function renderGrid(){
   }
   gridEl.innerHTML = h+'</tbody>';
   if(cellClip) for(const k of cellClip.cells||[cellClip.key]) gridEl.querySelector('td[data-key="'+k+'"]')?.classList.add('copied');
+  $('clipBar').hidden = !cellClip;
   markSel();
 }
 
@@ -1058,6 +1075,8 @@ gridEl.addEventListener('click', e=>{
   const inCell = ids.map(id=>db.tasks.find(t=>t.id===id)).filter(Boolean);
   const addable = sortTasks(db.tasks.filter(t=>!t.done && !ids.includes(t.id)));
   let html = '<option value="">—</option>'
+    + (inCell.length || evs.length ? '<optgroup label="查看">' + inCell.map(o=>'<option value="go:t'+o.id+'">→ '+esc(o.name)+'</option>').join('')
+        + evs.map(ev=>'<option value="go:e'+ev.id+'">→ '+esc(ev.name)+'</option>').join('') + '</optgroup>' : '')
     + (inCell.length ? '<optgroup label="這格的任務">' + inCell.map(o=>'<option value="rm:'+o.id+'">✕ 移除：'+esc(o.name)+'</option>').join('')
         + (inCell.length>1 ? '<option value="clear">✕ 清空任務</option>' : '') + '</optgroup>' : '')
     + '<optgroup label="'+(inCell.length?'再加入任務':'排任務')+'">'
@@ -1070,13 +1089,19 @@ gridEl.addEventListener('click', e=>{
           + '<option value="evdel:'+ev.id+'">✕ 刪除'+(rep?'整個重複':'')+'事件</option></optgroup>';
       }).join('')
     + (db.favs.length ? '<optgroup label="最愛事件">' + db.favs.map((f,i)=>'<option value="fav:'+i+'">♥ '+esc(f.name)+'</option>').join('') + '</optgroup>' : '')
-    + '<optgroup label="事件"><option value="evnew">＋ 在這格新增事件</option></optgroup>';
+    + '<optgroup label="事件"><option value="evnew">＋ 在這格新增事件</option></optgroup>'
+    + ((cp=>cp ? '<optgroup label="複製／貼上">'+cp+'</optgroup>' : '')(
+        (inCell.some(t=>!t.done) || evs.some(ev=>occStart(ev, idx(date,slot))===idx(date,slot)) ? '<option value="copy">⧉ 複製這格</option>' : '')
+      + (cellClip && cellClip.key!==key ? '<option value="paste">⎘ 貼到這格</option>' : '')));
   td.innerHTML = '<select>'+html+'</select>';
   const dsel = td.firstChild;
   dsel.focus(); try{ dsel.showPicker(); }catch(err){}
   dsel.onchange = ()=>{
     const [v, eid] = dsel.value.split(':'), ev = evById(+eid);
     if(!v){ renderGrid(); return; }
+    if(v==='go'){ renderGrid(); goTo(eid); return; }
+    if(v==='copy'){ copyCell(key); if(cellClip) toast(icon('copy',15)+' 已複製｜點別的格子 → ⎘ 貼到這格'); return; }
+    if(v==='paste'){ pasteCell(key); return; }
     if(v==='evnew'){ needPanel('b'); showTab('paneEvents'); showForm(); resetEvForm(); $('eDate').value=date; $('eSlot').value=slot; $('eName').focus(); renderGrid(); return; }
     if(v==='evedit'){ showTab('paneEvents'); fillEvForm(ev); renderGrid(); return; }
     if(v==='fav'){ const f=db.favs[+eid]; if(f) db.events.push({id:db.nextEv++, skip:[], name:f.name, date, slot, len:f.len||1, rep:'none', until:null, cost:f.cost??1, ico:f.ico||null, short:f.short||null}); }
@@ -1772,6 +1797,16 @@ $('evForm').addEventListener('submit', e=>{
   else db.events.push({id:db.nextEv++, skip:[], ...data});
   save(); resetEvForm(); render();
 });
+// 手機：存好就把面板收起來，並告訴你存好了；✕ 一律是「關掉面板」
+for(const [f, nameId] of [['form','fName'], ['evForm','eName']]) $(f).addEventListener('submit', ()=>{
+  if(!isMob() || $(nameId).value) return;   // 名字被清空 = 存檔成功
+  layout.hideForm=true; applyFormVis(); saveLayout(); document.activeElement?.blur();
+  toast(icon('check',16)+' 已儲存');
+});
+for(const [b, reset] of [['fCancel', ()=>resetForm()], ['eCancel', ()=>resetEvForm()]]) $(b).onclick = ()=>{
+  reset();
+  if(isMob()){ layout.hideForm=true; applyFormVis(); saveLayout(); }
+};
 
 /* ===== 版面：左右／上下，可拖曳分隔線 ===== */
 const LAYOUT_KEY = 'schedule.layout';
@@ -2304,11 +2339,132 @@ MOBQ.addEventListener('change', ()=>{
     if(!isMob() || e.touches.length>1) return;
     const el = e.target.closest?.('[title]'); if(!el || !el.title) return;
     x0=e.touches[0].clientX; y0=e.touches[0].clientY;
-    timer=setTimeout(()=>{ fired=true; toast(esc(el.title)); navigator.vibrate?.(10); }, 450);
+    timer=setTimeout(()=>{ if(tdrag.pending || tdrag.active) return; fired=true; toast(esc(el.title)); navigator.vibrate?.(10); }, 450);
   }, {passive:true});
   document.addEventListener('touchmove', e=>{ if(Math.hypot(e.touches[0].clientX-x0, e.touches[0].clientY-y0)>10) clearTimeout(timer); }, {passive:true});
   document.addEventListener('touchend', e=>{ clearTimeout(timer); if(fired){ fired=false; e.preventDefault(); } });   // 長按完不要再觸發點擊
   document.addEventListener('contextmenu', e=>{ if(isMob() && e.target.closest?.('[title]')) e.preventDefault(); });
+})();
+
+/* ===== 手機：長按拖曳 =====
+   手機瀏覽器不支援滑鼠拖放，這裡把觸控轉成一樣的 dragstart／dragover／drop 事件，電腦版寫好的拖放功能就全部能用：
+   時間表上搬任務／事件、待安排的方塊和最愛事件拖進時間表、任務排序和改階級、錢的項目排序
+   拖到下面導覽列的分頁上停一下 → 切到那一頁（例如從任務拖到時間表） */
+const tdrag = {pending:false, active:false};
+(()=>{
+  const HOLD=380, TOL=8;
+  let timer=null, src=null, x=0, y=0, sx=0, sy=0, dt=null, ghost=null, over=null, canDrop=false, tick=0, navHover=null, navTimer=null;
+  function mkDT(){ try{ return new DataTransfer(); }catch(e){ return {dropEffect:'none', effectAllowed:'all', types:[], setData(){}, getData(){ return ''; }, setDragImage(){}}; } }
+  function fire(el, type, extra){
+    const init = {bubbles:true, cancelable:true, clientX:x, clientY:y, ...(extra||{})};
+    let ev = null;
+    try{ ev = new DragEvent(type, {...init, dataTransfer:dt}); }catch(e){}
+    if(!ev || !ev.dataTransfer){ ev = new MouseEvent(type, init); Object.defineProperty(ev, 'dataTransfer', {value:dt}); }
+    el.dispatchEvent(ev); return ev;
+  }
+  function findDraggable(px, py){
+    for(const el of document.elementsFromPoint(px, py)){
+      if(el.closest?.('#tghost')) continue;
+      const d = el.closest?.('[draggable="true"]'); if(d) return d;
+    }
+    return null;
+  }
+  function reset(){
+    clearTimeout(timer); clearInterval(tick); clearTimeout(navTimer);
+    ghost?.remove(); ghost=null; src=null; over=null; navHover=null; canDrop=false;
+    tdrag.pending=false; tdrag.active=false; document.body.classList.remove('tdragging');
+  }
+  function start(){
+    tdrag.pending=false; if(!src) return;
+    dt = mkDT();
+    if(fire(src, 'dragstart').defaultPrevented){ reset(); return; }
+    tdrag.active=true; tdrag.used=true; navigator.vibrate?.(15);
+    document.body.classList.add('tdragging');
+    ghost = document.createElement('div'); ghost.id='tghost';
+    const name = src.querySelector?.('.name')?.textContent || src.title || src.textContent || '';
+    ghost.textContent = name.trim().replace(/\s+/g,' ').slice(0,40) || '⋯';
+    const bar = getComputedStyle(src).borderLeftColor;
+    if(bar && src.matches('.task,.brow,.blk')) ghost.style.borderLeftColor = bar;
+    document.body.appendChild(ghost); place();
+    if(src.closest('#paneBlocks,#events,#tasks')) toast('<span>拖到下面的 '+icon('calendar',15)+' 停一下 → 時間表</span>');
+    overAt();
+    tick = setInterval(overAt, 60);   // 手指停著不動也要一直送 dragover（讓邊緣自動捲動）
+  }
+  function place(){ if(ghost) ghost.style.transform = 'translate('+x+'px,'+y+'px)'; }
+  function overAt(){
+    if(!tdrag.active) return;
+    const el = document.elementFromPoint(x, y) || document.body;
+    if(el!==over){ if(over) fire(over, 'dragleave', {relatedTarget:el}); fire(el, 'dragenter', {relatedTarget:over}); over=el; }
+    canDrop = fire(el, 'dragover').defaultPrevented;
+    ghost?.classList.toggle('ok', canDrop);
+    const nb = el.closest?.('header .ptab');
+    if(nb!==navHover){
+      navHover=nb; clearTimeout(navTimer);
+      if(nb && !nb.classList.contains('on')) navTimer = setTimeout(()=>{ nb.click(); navigator.vibrate?.(10); }, 450);
+    }
+  }
+  document.addEventListener('touchstart', e=>{
+    if(!isMob() || tdrag.active) return;
+    tdrag.used=false;
+    if(e.touches.length!==1){ reset(); return; }
+    const t=e.touches[0]; x=sx=t.clientX; y=sy=t.clientY;
+    if(e.target.closest?.('input:not([type=checkbox]),textarea,select,form.add')) return;
+    const d = findDraggable(x, y); if(!d) return;
+    src=d; tdrag.pending=true; clearTimeout(timer); timer=setTimeout(start, HOLD);
+  }, {passive:true});
+  document.addEventListener('touchmove', e=>{
+    const t=e.touches[0];
+    if(tdrag.pending){ if(Math.hypot(t.clientX-sx, t.clientY-sy)>TOL) reset(); return; }   // 先滑動 = 捲動，不是拖曳
+    if(!tdrag.active) return;
+    e.preventDefault(); x=t.clientX; y=t.clientY; place(); overAt();
+  }, {passive:false});
+  function end(e){
+    if(tdrag.pending){ reset(); return; }
+    if(!tdrag.active) return;
+    e.preventDefault();   // 放開手指不要再觸發點擊
+    if(e.type==='touchend' && canDrop && over?.isConnected) fire(over, 'drop');
+    fire(src.isConnected ? src : document, 'dragend');
+    reset();
+  }
+  document.addEventListener('touchend', end, {passive:false});
+  document.addEventListener('touchcancel', end, {passive:false});
+})();
+
+/* ===== 手機：左右滑動換頁（像電腦版的 Tab 鍵） =====
+   順序：時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄；往左滑 = 下一頁，往右滑 = 上一頁 */
+(()=>{
+  const SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}];
+  function cur(){
+    if(layout.page) return layout.page==='money' ? 4 : 5;
+    if((layout.mv||'a')==='a') return 0;
+    const p=[...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
+    return {paneTasks:1, paneEvents:2, paneBlocks:3}[p] ?? 1;
+  }
+  function go(i){
+    const s=SEQ[i];
+    if(s.page) setPage(s.page);
+    else { setPage(null); if(s.pane) showTab(s.pane); setMv(s.mv||'b'); }
+  }
+  let sx=0, sy=0, st=0, ok=false;
+  document.addEventListener('touchstart', e=>{
+    ok = isMob() && e.touches.length===1 && !document.body.classList.contains('sheet-open')
+      && !e.target.closest?.('input,textarea,select,.kbox,.popbg,#keysPop,.icopop,.combo-list')
+      && $('setPop').hidden;
+    if(!ok) return;
+    sx=e.touches[0].clientX; sy=e.touches[0].clientY; st=Date.now();
+  }, {passive:true});
+  document.addEventListener('touchend', e=>{
+    if(!ok || tdrag.active || tdrag.used) return; ok=false;   // 剛剛是長按拖曳，不算滑動
+    const t=e.changedTouches[0], dx=t.clientX-sx, dy=t.clientY-sy;
+    if(Math.abs(dx)<70 || Math.abs(dy)>Math.abs(dx)*0.5 || Date.now()-st>700) return;
+    const i=cur(), n=i+(dx<0?1:-1);
+    if(n<0 || n>=SEQ.length) return;
+    document.activeElement?.blur?.();
+    go(n);
+    const c = dx<0 ? 'sw-l' : 'sw-r';
+    document.body.classList.remove('sw-l','sw-r'); void document.body.offsetWidth; document.body.classList.add(c);
+    setTimeout(()=>document.body.classList.remove(c), 260);
+  }, {passive:true});
 })();
 
 /* ===== Google Drive 同步 ===== */
@@ -2334,6 +2490,7 @@ $('setSync').innerHTML = icon('cloudup')+'立即同步';
 $('setDisc').innerHTML = icon('unlink')+'中斷 Google Drive 連線';
 $('setExport').innerHTML = icon('download')+'匯出 JSON';
 $('setImport').innerHTML = icon('upload')+'匯入 JSON';
+$('clipX').onclick = e=>{ e.stopPropagation(); cellClip=null; renderGrid(); };
 $('syncBtn').onclick = ()=>{ $('syncBtn').blur(); window.Sync?.hasToken() ? Sync.sync() : Sync.connect(); };
 $('setSync').onclick = ()=>{ toggleSet(); window.Sync?.hasToken() ? Sync.sync() : Sync.connect(); };
 $('setDisc').onclick = ()=>{ if(confirm('中斷和 Google Drive 的連線？\n資料會留在這台裝置和雲端，之後可以再連。')){ toggleSet(); Sync.disconnect(); } };

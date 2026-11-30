@@ -170,6 +170,7 @@ async function sync(){
     setState('ok');
   }catch(e){
     if(e.auth) setState('login');
+    else if(!navigator.onLine || e instanceof TypeError) setState('error', '沒有網路，連上網路後會自動同步');
     else setState('error', e.message || String(e));
   }
   busy = false;
@@ -197,6 +198,8 @@ function init(h){
   loadGis().then(initClient).catch(()=>{});
   setInterval(()=>{ if(document.visibilityState === 'visible' && hasToken()) sync(); }, PULL_MS);
   document.addEventListener('visibilitychange', ()=>{ if(hasToken()) sync(); });   // 切回來就拉、切走就推
+  window.addEventListener('online', ()=>{ if(hasToken()) sync(); });
+  window.addEventListener('offline', ()=>setState('error', '沒有網路，連上網路後會自動同步'));
 }
 
 window.Sync = {init, changed, connect, disconnect, sync, restoreBackup, backupInfo,
