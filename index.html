@@ -413,7 +413,11 @@ body.mob .mrow span.grip{opacity:.6;touch-action:none}
 #tghost.ok{border-color:var(--p3)}
 #tghost.del{border-color:var(--warn);color:var(--warn)}
 /* 手機：格子的選單（從下面滑上來，格子本身不變，只框起來） */
-#cellMenu{position:fixed;inset:0;z-index:56}
+#cellMenu{position:fixed;inset:0;z-index:58}
+/* 從整天行程打開表單：表單和暗色背景要蓋在整天行程上面 */
+body.mob.dv-open.sheet-open #sheetBg{z-index:59}
+body.mob.dv-open form.add:not([hidden]){z-index:60}
+#toast{z-index:72}
 #cellMenu[hidden]{display:none}
 #cellMenu .cm-bg{position:absolute;inset:0;background:rgba(0,0,0,.4);animation:fadein .2s}
 #cellMenu .cm-panel{position:absolute;left:0;right:0;bottom:0;max-height:72dvh;overflow:auto;overscroll-behavior:contain;background:var(--panel);border-radius:16px 16px 0 0;
@@ -1158,7 +1162,11 @@ gridEl.addEventListener('click', e=>{
     sel=new Set(items); cur=anchor=k; markSel();
     const nv=e.target.closest('[data-nav]'); if(nv) goTo(nv.dataset.nav);
     return; }
-  const key = td.dataset.key, [date,ss] = key.split('|'), slot=+ss;
+  cellMenu(td.dataset.key, td);
+});
+// 一格的選單（時間表的格子、整天行程的時段都用這個；td = null 表示不是從時間表打開的）
+function cellMenu(key, td){
+  const [date,ss] = key.split('|'), slot=+ss;
   const evs = eventsAt(date,slot);
   const ids = cellTasks(key);
   const inCell = ids.map(id=>db.tasks.find(t=>t.id===id)).filter(Boolean);
@@ -1183,14 +1191,18 @@ gridEl.addEventListener('click', e=>{
         (inCell.some(t=>!t.done) || evs.some(ev=>occStart(ev, idx(date,slot))===idx(date,slot)) ? '<option value="copy">⧉ 複製這格</option>' : '')
       + (cellClip && cellClip.key!==key ? '<option value="paste">⎘ 貼到這格</option>' : '')));
   const dsel = document.createElement('select'); dsel.innerHTML = html;
-  if(isMob()){ td.classList.add('menu-open'); openCellMenu(dsel, td, label(date)+' '+SLOTS[slot]); }   // 手機：格子內容留著，選單從下面滑上來
+  if(isMob() || !td){ td?.classList.add('menu-open'); openCellMenu(dsel, td, label(date)+' '+SLOTS[slot]); }   // 手機：格子內容留著，選單從下面滑上來
   else { td.innerHTML = ''; td.appendChild(dsel); dsel.focus(); try{ dsel.showPicker(); }catch(err){} }
   dsel.onchange = ()=>{
     const [v, eid] = dsel.value.split(':'), ev = evById(+eid);
     if(!v){ renderGrid(); return; }
-    if(v==='go'){ renderGrid(); goTo(eid); return; }
+    if(v==='go'){   // 在整天行程裡：直接打開編輯表單，不跳回時間表
+      renderGrid();
+      if(!$('dayView').hidden){ editFromDay(eid[0], +eid.slice(1)); return; }
+      goTo(eid); return; }
     if(v==='copy'){ copyCell(key); if(cellClip) toast(icon('copy',15)+' 已複製｜點別的格子 → ⎘ 貼到這格'); return; }
     if(v==='paste'){ pasteCell(key); return; }
+    if(!isMob() && !$('dayView').hidden && (v==='evnew' || v==='evedit')) backDay();
     if(v==='evnew'){ needPanel('b'); showTab('paneEvents'); showForm(); resetEvForm(); $('eDate').value=date; $('eSlot').value=slot; $('eName').focus(); renderGrid(); return; }
     if(v==='evedit'){ showTab('paneEvents'); fillEvForm(ev); renderGrid(); return; }
     if(v==='fav'){ const f=db.favs[+eid]; if(f) db.events.push({id:db.nextEv++, skip:[], name:f.name, date, slot, len:f.len||1, rep:'none', until:null, cost:f.cost??1, ico:f.ico||null, short:f.short||null}); }
@@ -1202,7 +1214,7 @@ gridEl.addEventListener('click', e=>{
     save(); render();
   };
   dsel.onblur = ()=>setTimeout(()=>{ if(dsel.isConnected) renderGrid(); }, 0);
-});
+}
 
 /* 拖曳：右邊的區塊 → 格子（排進去）；格子裡的任務 → 別的格子（改時間） */
 let gDrag = null;   // {kind:'task'|'ev'|'fav', id, from: 原本的格子 key 或 null}
@@ -2316,7 +2328,7 @@ $('importFile').onchange=async e=>{
 
 function render(){
   renderFormAfter(); updHideBtn();
-  renderGrid(); renderTasks(); renderEvents(); renderBlocks(); renderMoney(); renderMemo();
+  renderGrid(); renderTasks(); renderEvents(); renderBlocks(); renderMoney(); renderMemo(); dvRefresh();
   if(!$('fId').value){ const v=$('fDlEv').value; fillDlEvOptions(); $('fDlEv').value = evById(+v) ? v : ''; syncDlInputs(); }
 }
 resetEvForm();
@@ -2561,16 +2573,16 @@ function cellInfoHTML(date, s){
   let h='';
   for(const ev of eventsAt(date,s)){
     const st0=occStart(ev,i), L=evLen(ev);
-    h += '<div class="pk-row'+(occDone(ev,st0)?' done':'')+'">'+icon(evIcon(ev),16)+'<span class="pk-n">'+esc(ev.name)+'</span>'
+    h += '<div class="pk-row'+(occDone(ev,st0)?' done':'')+'" data-e="'+ev.id+'">'+icon(evIcon(ev),16)+'<span class="pk-n">'+esc(ev.name)+'</span>'
       + (L>1 ? '<small>'+(st0===i?'開始':'接續')+'</small>' : (ev.cost??1)!==1 ? '<small>佔 '+fmtN(ev.cost)+'</small>' : '')+'</div>';
   }
   for(const t of cellTasks(key).map(taskById).filter(Boolean)){
     if(t.done && i>nowIdx()) continue;
-    h += '<div class="pk-row'+(t.done?' done':'')+'" style="--c:var('+LEVEL_COLORS[t.level]+')"><b class="lv">'+LEVELS[t.level]+'</b><span class="pk-n">'+esc(t.name)+'</span></div>';
+    h += '<div class="pk-row'+(t.done?' done':'')+'" data-t="'+t.id+'" style="--c:var('+LEVEL_COLORS[t.level]+')"><b class="lv">'+LEVELS[t.level]+'</b><span class="pk-n">'+esc(t.name)+'</span></div>';
   }
   for(const t of db.tasks){
     if(t.done) continue; const d=dlOf(t);
-    if(d && d.date===date && d.slot===s) h += '<div class="pk-row dl">'+icon('flag',14)+'<span class="pk-n">'+esc(t.name)+'</span><small>deadline</small></div>';
+    if(d && d.date===date && d.slot===s) h += '<div class="pk-row dl" data-t="'+t.id+'">'+icon('flag',14)+'<span class="pk-n">'+esc(t.name)+'</span><small>deadline</small></div>';
   }
   return h || '<div class="pk-empty">—</div>';
 }
@@ -2615,7 +2627,7 @@ function openDay(date){
     + '<b id="dvTitleTxt"></b><button class="ib" data-dv="today" title="回到今天">'+icon('target',20)+'</button></div>'
     + '<div id="dvList">'+daysHTML(dvFrom, dvTo)+'</div>';
   const was=!$('dayView').hidden;
-  if(!was){ $('dayView').hidden=false; try{ history.pushState({dv:1}, ''); }catch(e){} }
+  if(!was){ $('dayView').hidden=false; document.body.classList.add('dv-open'); try{ history.pushState({dv:1}, ''); }catch(e){} }
   dvJump(date);
 }
 function dvJump(date){
@@ -2635,7 +2647,11 @@ $('dvPage').addEventListener('scroll', ()=>{
   }
   dvTitle();
 }, {passive:true});
-function hideDay(){ const p=$('dvPage'); $('dayView').hidden=true; p.classList.remove('slide'); p.style.transform=''; }
+function hideDay(){
+  const p=$('dvPage'); $('dayView').hidden=true; p.classList.remove('slide'); p.style.transform='';
+  document.body.classList.remove('dv-open');
+  if(isMob()){ $('cellMenu').hidden=true; if(!layout.hideForm){ layout.hideForm=true; applyFormVis(); } setPage(null); setMv('a'); }   // 回到原本的時間表
+}
 function backDay(){   // 動畫滑出去，再把瀏覽器的「上一頁」用掉
   if($('dayView').hidden) return;
   const p=$('dvPage'); p.classList.add('slide'); p.style.transform='translateX(100%)';
@@ -2650,11 +2666,23 @@ $('dayView').addEventListener('click', e=>{
   if(e.target.closest('.dv-bg')){ backDay(); return; }
   const b=e.target.closest('[data-dv]');
   if(b){ if(b.dataset.dv==='back') backDay(); else dvJump(todayStr()); return; }
-  const sl=e.target.closest('[data-slot]'); if(!sl) return;
-  const date=sl.closest('.dv-day').dataset.date, slot=+sl.dataset.slot;
-  backDay();
-  setTimeout(()=>{ ensureCell(date, slot); gridEl.querySelector('td[data-key="'+date+'|'+slot+'"] .dd')?.click(); }, 240);
+  const row=e.target.closest('[data-t],[data-e]');   // 點任務／事件 → 直接編輯
+  if(row){ row.dataset.t ? editFromDay('t', +row.dataset.t) : editFromDay('e', +row.dataset.e); return; }
+  const sl=e.target.closest('[data-slot]'); if(!sl) return;   // 點時段其他地方 → 那格的選單（疊在整天行程上）
+  cellMenu(sl.closest('.dv-day').dataset.date+'|'+sl.dataset.slot, null);
 });
+// 在整天行程上打開編輯表單（表單從下面滑上來，蓋在整天行程上；存好或關掉後還是留在整天行程）
+function editFromDay(kind, id){
+  const x = kind==='t' ? taskById(id) : evById(id); if(!x) return;
+  if(!isMob()) backDay();   // 電腦版：表單在右邊，先把整天行程關掉
+  kind==='t' ? fillForm(x) : fillEvForm(x);
+  document.activeElement?.blur?.();   // 不要一打開就跳出鍵盤
+}
+function dvRefresh(){   // 資料改了 → 整天行程跟著更新（位置不動）
+  if($('dayView').hidden) return;
+  for(const el of $('dvPage').querySelectorAll('.dv-day')) el.outerHTML = dayHTML(el.dataset.date);
+  dvTitle();
+}
 document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('dayView').hidden){ e.stopImmediatePropagation(); backDay(); } }, true);
 // 往右滑返回：頁面跟著手指走，放開時超過 1/4 寬（或甩得夠快）就回去
 (()=>{
