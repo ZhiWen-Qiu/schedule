@@ -2341,7 +2341,7 @@ $('undoBtn').onclick = undo; $('redoBtn').onclick = redo;
 /* ===== 快捷鍵（改這張表就好） ===== */
 const KEYS = [
   ['Tab',    'cols',     '換下一個分頁（Shift+Tab 上一個）', null],
-  ['S',      'calendar', '時間表',                ()=>setPage(null)],
+  ['S',      'calendar', '時間表',                ()=>{ setPage(null); if(isMob()) setMv('a'); }],
   ['M',      'wallet',   '錢和資源（再按回時間表）', ()=>setPage(layout.page==='money'?null:'money')],
   ['O',      'note',     '備忘錄（再按回時間表）',   ()=>setPage(layout.page==='memo'?null:'memo')],
   ['T',      'target',   '回到今天',              ()=>$('today').click()],
@@ -2402,6 +2402,10 @@ document.addEventListener('keydown', e=>{
   if(e.target.closest && e.target.closest('input,textarea,select')) return;
   const k = e.key.length===1 ? e.key.toUpperCase() : e.key;
   if(k==='Tab'){   // 不在輸入框裡時，Tab 直接換分頁
+    syncMob();     // 保險：先確定現在是電腦版還是手機版排版
+    if(isMob()){   // 視窗窄（手機版排版）：任務、事件也是獨立的一頁，順序跟左右滑動一樣
+      e.preventDefault(); const L=MOB_SEQ.length; mobGo((mobPos()+(e.shiftKey?L-1:1))%L); return;
+    }
     const P=[null,'money','memo'], n=P.indexOf(layout.page||null);
     e.preventDefault(); setPage(P[(n+(e.shiftKey?P.length-1:1))%P.length]); return;
   }
@@ -2427,11 +2431,17 @@ renderFormGroups();
 render();
 scrollToToday();
 mobGridShown = !isMob() || (layout.mv||'a')==='a';
-MOBQ.addEventListener('change', ()=>{
+// 視窗變寬／變窄時切換電腦版／手機版排版（有些情況瀏覽器不會送 change，所以 resize 時也對一次）
+function syncMob(){
+  if(isMob()===MOBQ.matches) return;
   document.body.classList.toggle('mob', MOBQ.matches);
-  applyLayout(); applyPage(); renderGrid();
+  if(!isMob()){ setSelMode(false); $('cellMenu').hidden=true; }
+  applyLayout(); applyPage(); applyFormVis(); renderGrid();
   if(!isMob() || (layout.mv||'a')==='a'){ mobGridShown = true; scrollToToday(); }
-});
+}
+MOBQ.addEventListener('change', syncMob);
+window.addEventListener('resize', syncMob);
+window.addEventListener('focus', syncMob);
 
 /* ===== 手機：長按顯示說明（手機沒有滑鼠移上去的 tooltip） ===== */
 (()=>{
@@ -2832,21 +2842,24 @@ $('trash').addEventListener('drop', e=>{
   }
 });
 
-/* ===== 手機：左右滑動換頁（像電腦版的 Tab 鍵） =====
-   順序：時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄；往左滑 = 下一頁，往右滑 = 上一頁 */
+/* ===== 手機版的頁面順序（左右滑動、Tab 鍵共用） =====
+   時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄 */
+const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}];
+function mobPos(){
+  if(layout.page) return layout.page==='money' ? 4 : 5;
+  if((layout.mv||'a')==='a') return 0;
+  const p=[...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
+  return {paneTasks:1, paneEvents:2, paneBlocks:3}[p] ?? 1;
+}
+function mobGo(i){
+  const s=MOB_SEQ[i];
+  if(s.page) setPage(s.page);
+  else { setPage(null); if(s.pane) showTab(s.pane); setMv(s.mv||'b'); }
+}
+
+/* ===== 手機：左右滑動換頁（像電腦版的 Tab 鍵）：往左滑 = 下一頁，往右滑 = 上一頁 ===== */
 (()=>{
-  const SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}];
-  function cur(){
-    if(layout.page) return layout.page==='money' ? 4 : 5;
-    if((layout.mv||'a')==='a') return 0;
-    const p=[...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
-    return {paneTasks:1, paneEvents:2, paneBlocks:3}[p] ?? 1;
-  }
-  function go(i){
-    const s=SEQ[i];
-    if(s.page) setPage(s.page);
-    else { setPage(null); if(s.pane) showTab(s.pane); setMv(s.mv||'b'); }
-  }
+  const SEQ = MOB_SEQ, cur = mobPos, go = mobGo;
   let sx=0, sy=0, st=0, ok=false;
   document.addEventListener('touchstart', e=>{
     ok = isMob() && e.touches.length===1 && !document.body.classList.contains('sheet-open') && $('cellMenu').hidden && $('dayView').hidden
