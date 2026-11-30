@@ -385,6 +385,9 @@ body.mob .grid td.cell svg{margin-right:2px}
 body.mob .grid .tkl{margin:2px 0 0;padding:0 3px 0 6px;line-height:20px}
 body.mob .grid .evl{line-height:20px}
 body.mob .grid .dd{inset:0;width:auto;height:auto;transform:none;opacity:0;border-radius:0}   /* 點整格就打開選單 */
+/* iPhone 點過之後會一直停在「滑鼠移上去」的狀態，讓倒三角形跑出來：手機上永遠藏起來，格子保持原本的樣子 */
+body.mob .grid .dd,body.mob .grid td.cell:hover .dd,body.mob .grid .dd:hover,body.mob .grid .dd:active{opacity:0!important;background:none!important}
+body.mob .grid .dd svg{display:none}
 body.mob .grid .dlf{z-index:2}
 body.mob .task .name,body.mob .ev-item .name{font-size:15px}
 body.mob .task .top{flex-wrap:wrap;gap:6px 8px}
@@ -410,7 +413,6 @@ body.mob .mrow span.grip{opacity:.6;touch-action:none}
 #tghost.ok{border-color:var(--p3)}
 #tghost.del{border-color:var(--warn);color:var(--warn)}
 /* 手機：格子的選單（從下面滑上來，格子本身不變，只框起來） */
-.grid td.menu-open{outline:3px solid var(--accent)!important;outline-offset:-3px}
 #cellMenu{position:fixed;inset:0;z-index:56}
 #cellMenu[hidden]{display:none}
 #cellMenu .cm-bg{position:absolute;inset:0;background:rgba(0,0,0,.4);animation:fadein .2s}
