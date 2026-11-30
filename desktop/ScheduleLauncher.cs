@@ -29,6 +29,8 @@ static class ScheduleLauncher {
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
 
   const uint EVENT_SYSTEM_FOREGROUND = 3, EVENT_OBJECT_DESTROY = 0x8001;
   static readonly string[] Browsers = { "chrome", "msedge" };
@@ -43,6 +45,12 @@ static class ScheduleLauncher {
   // Schedule 的 App 視窗：標題是 Schedule（或含 My Schedule），不是一般瀏覽器分頁（一般分頁結尾是「- Google Chrome」）
   static bool IsSchedule(IntPtr h, string t) {
     return (t == "Schedule" || t.Contains("My Schedule")) && !BrowserTab.IsMatch(t) && Array.IndexOf(Browsers, Proc(h)) >= 0;
+  }
+  // 這個視窗是不是掛在 Schedule 底下的小視窗：擁有者是 Schedule，或是同一個 Chrome、沒有標題的彈出框
+  static bool BelongsToSchedule(IntPtr h) {
+    if (last == IntPtr.Zero) return false;
+    if (GetAncestor(h, 3) == last || GetWindow(h, 4) == last) return true;      // 3 = GA_ROOTOWNER, 4 = GW_OWNER
+    return Pid(h) == Pid(last) && Title(h).Length == 0;
   }
   static IntPtr FindSchedule() {
     IntPtr found = IntPtr.Zero;
@@ -61,6 +69,7 @@ static class ScheduleLauncher {
     string t = Title(hwnd);
     if (IsSchedule(hwnd, t)) { last = hwnd; return; }
     if (last == IntPtr.Zero || GoogleLogin.IsMatch(t)) return;          // Google 登入的小視窗閃一下時不要縮小
+    if (BelongsToSchedule(hwnd)) return;                               // Schedule 自己跳出來的小視窗（Chrome 的「允許」詢問、⋮ 選單）不算點別的地方
     if (pinned || (IsWindow(last) && Title(last).Contains("📌"))) { last = IntPtr.Zero; return; }   // App 裡按了釘子 → 不縮小
     if (IsWindow(last) && !IsIconic(last)) ShowWindowAsync(last, 6);    // 6 = 縮小
     last = IntPtr.Zero;
