@@ -51,8 +51,11 @@ static class ScheduleLauncher {
     return found;
   }
 
+  // 右下角的 ScheduleTray 在跑的話，自動縮小交給它（它會分辨「點系統匣圖示」），這邊不要重複縮
+  static bool TrayRunning() { Mutex m; if (!Mutex.TryOpenExisting("Local\\ScheduleTray", out m)) return false; m.Dispose(); return true; }
+
   static void OnForeground(IntPtr hook, uint ev, IntPtr hwnd, int obj, int child, uint thread, uint time) {
-    if (hwnd == IntPtr.Zero) return;
+    if (hwnd == IntPtr.Zero || TrayRunning()) return;
     string t = Title(hwnd);
     if (IsSchedule(hwnd, t)) { last = hwnd; return; }
     if (last == IntPtr.Zero || GoogleLogin.IsMatch(t)) return;          // Google 登入的小視窗閃一下時不要縮小
