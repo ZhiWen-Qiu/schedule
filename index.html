@@ -354,6 +354,22 @@ form.add input:disabled,form.add select:disabled{opacity:.5}
 .setbox .sbtn{display:flex;align-items:center;gap:8px;justify-content:flex-start}
 .setbox .sbtn[hidden]{display:none}
 .mobonly{display:none!important}
+/* ---- 釘住（電腦版 App）：釘住時點別的地方也不會自動縮小 ---- */
+.pinbtn.on{color:var(--accent)}
+.pinbtn.on svg{fill:currentColor}
+#titlebar{display:none}
+/* App 把內容延伸到視窗標題列時（Chrome 的「視窗控制項覆疊」）：釘子放在右上角，旁邊就是 Chrome 的 ⋮ 和縮小／放大／關閉 */
+@media (display-mode: window-controls-overlay){
+  #titlebar{display:flex;align-items:center;gap:6px;position:fixed;z-index:90;left:env(titlebar-area-x,0);top:env(titlebar-area-y,0);
+    width:env(titlebar-area-width,100%);height:env(titlebar-area-height,33px);padding:0 6px 0 12px;background:var(--bg);-webkit-app-region:drag;app-region:drag}
+  #titlebar .tb-name{font-size:12px;color:var(--muted)}
+  #titlebar .ib{-webkit-app-region:no-drag;app-region:no-drag;padding:5px}
+  #titlebar .ib svg{width:16px;height:16px}
+  body:not(.mob){padding-top:env(titlebar-area-height,33px)}
+  body:not(.mob) header{top:env(titlebar-area-height,33px)}
+  body:not(.mob) #pinSide{display:none}
+}
+body.mob #titlebar{display:none}
 /* ---- 時間表不要時段標題列、不要捲軸（滾輪／手指照樣可以捲；電腦版、手機版都一樣） ---- */
 .grid thead{display:none}
 .gridwrap{scrollbar-width:none}
@@ -527,6 +543,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     <button class="ptab" data-page="memo" title="備忘錄 (O)"><i data-i="note"></i></button>
   </nav>
   <span class="spacer"></span>
+  <button class="ib lg deskonly pinbtn" id="pinSide" title="釘住：點別的地方也不會自動縮小 (K)"><i data-i="pin"></i></button>
   <button class="ib lg" id="syncBtn" title="Google Drive 同步"><i data-i="cloudoff"></i></button>
   <button class="ib lg deskonly" id="keysBtn" title="快捷鍵 (?)"><i data-i="keyboard"></i></button>
   <button class="ib lg deskonly" id="export" title="匯出 JSON"><i data-i="download"></i></button>
@@ -534,6 +551,8 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <input type="file" id="importFile" accept=".json,application/json" hidden>
   <button class="ib lg" id="setBtn" title="設定"><i data-i="sliders"></i></button>
 </header>
+<div id="titlebar"><span class="tb-name">Schedule</span><span class="spacer"></span>
+  <button class="ib pinbtn" id="pinTop" title="釘住：點別的地方也不會自動縮小 (K)"><i data-i="pin"></i></button></div>
 <div id="sheetBg"></div>
 <div id="peek" hidden></div>
 <div id="dayView" hidden><div class="dv-bg"></div><div class="dv-page" id="dvPage"></div></div>
@@ -936,6 +955,7 @@ const ICONS = {
   grip:'<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   note:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
   back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   chevl:'<path d="m15 6-6 6 6 6"/>',
   chevr:'<path d="m9 6 6 6-6 6"/>',
   select:'<path d="M5 3h2M11 3h2M17 3h2M21 5v2M21 11v2M21 17v2M3 5v2M3 11v2M3 17v2M5 21h2M11 21h2M17 21h2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
@@ -2075,6 +2095,21 @@ $('setPop').onclick = e=>{ if(e.target.id==='setPop') toggleSet(); };
 $('setAutoHead').onchange = e=>{ layout.autoHead = e.target.checked; applyHead(); saveLayout(); };
 applyHead();
 
+/* ===== 釘住（電腦版 App） =====
+   網頁沒辦法直接跟桌面的 ScheduleLauncher 講話，所以用視窗標題當暗號：釘住時標題後面加 📌，Launcher 看到就不縮小 */
+const BASE_TITLE = document.title;
+function applyPin(){
+  const on = !!layout.pinned;
+  document.title = BASE_TITLE + (on ? ' 📌' : '');
+  for(const b of document.querySelectorAll('.pinbtn')){
+    b.classList.toggle('on', on);
+    b.title = (on ? '已釘住：點別的地方不會自動縮小（再按一次取消）' : '釘住：點別的地方也不會自動縮小') + ' (K)';
+  }
+}
+function togglePin(){ layout.pinned = !layout.pinned; applyPin(); saveLayout(); toast(icon('pin',15)+(layout.pinned?' 已釘住，不會自動縮小':' 取消釘住')); }
+document.querySelectorAll('.pinbtn').forEach(b=>b.onclick=()=>{ b.blur(); togglePin(); });
+applyPin();
+
 /* ===== 錢和資源頁 ===== */
 const itemTot = x => (x.amt||0)*(x.n||0);
 const fmtM = x => Math.round(x).toLocaleString('en-US');
@@ -2360,6 +2395,7 @@ const KEYS = [
   ['P',      'wand',     '自動排程（再按換一個）',  ()=>$($('planBar').hidden?'planBtn':'planReroll').click()],
   ['Enter',  'check',    '儲存自動排程',           ()=>$('planSave').click(), ()=>!$('planBar').hidden],
   ['L',      'cols',     '切換左右／上下',         ()=>$('layoutBtn').click()],
+  ['K',      'pin',      '釘住／取消釘住（釘住時點別處不會自動縮小）', ()=>togglePin()],
   ['[',      'maximize', '時間表全螢幕',           ()=>toggleMax('a')],
   [']',      'maximize', '右邊全螢幕',             ()=>toggleMax('b')],
   ['←↑↓→',   'grid',     '選格子（Shift 延伸）',   null],
@@ -2413,7 +2449,7 @@ document.addEventListener('keydown', e=>{
     const P=[null,'money','memo'], n=P.indexOf(layout.page||null);
     e.preventDefault(); setPage(P[(n+(e.shiftKey?P.length-1:1))%P.length]); return;
   }
-  if(layout.page && !['S','M','O','?'].includes(k) && !(layout.page==='memo' && k==='N')) return;   // 其他分頁只留換頁、說明（備忘錄多一個 N）
+  if(layout.page && !['S','M','O','?','K'].includes(k) && !(layout.page==='memo' && k==='N')) return;   // 其他分頁只留換頁、說明、釘住（備忘錄多一個 N）
   if(k.startsWith('Arrow')){ e.preventDefault(); moveCur(k, e.shiftKey); return; }   // 方向鍵選格子，Shift = 延伸
   if((k==='Delete' || k==='Backspace') && sel.size){ e.preventDefault(); deleteSel(); return; }
   if(k==='Enter' && cur && $('planBar').hidden){ e.preventDefault(); ensureCell(...cur.split('|').map((x,i)=>i?+x:x)); gridEl.querySelector('td[data-key="'+cur+'"] .dd')?.click(); return; }   // Enter 打開那格的選單

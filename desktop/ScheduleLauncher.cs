@@ -59,6 +59,7 @@ static class ScheduleLauncher {
     string t = Title(hwnd);
     if (IsSchedule(hwnd, t)) { last = hwnd; return; }
     if (last == IntPtr.Zero || GoogleLogin.IsMatch(t)) return;          // Google 登入的小視窗閃一下時不要縮小
+    if (IsWindow(last) && Title(last).Contains("📌")) { last = IntPtr.Zero; return; }   // App 裡按了釘子（標題有 📌）→ 不縮小
     if (IsWindow(last) && !IsIconic(last)) ShowWindowAsync(last, 6);    // 6 = 縮小
     last = IntPtr.Zero;
   }
