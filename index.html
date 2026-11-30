@@ -442,8 +442,14 @@ body.mob .mrow span.grip{opacity:.6;touch-action:none}
 .pk-empty{color:var(--muted);padding:4px 8px;font-size:13px}
 /* 整天行程 */
 .grid td.date{cursor:pointer}
-.dv-head{display:flex;align-items:center;gap:4px;padding:6px 4px 8px}
+.dv-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;margin:0 -12px;padding:calc(env(safe-area-inset-top) + 6px) 16px 8px;background:var(--bg);border-bottom:1px solid var(--line)}
 .dv-head b{flex:1;text-align:center;font-size:17px}
+.dv-day{padding-top:4px}
+.dv-day.mon{border-top:2px solid var(--line2);margin-top:8px}
+.dv-dh{font-weight:700;font-size:15px;padding:12px 4px 6px}
+.dv-dh.today{color:var(--accent)}
+.dv-dh.past{color:var(--muted)}
+.dv-slot.empty{padding:5px 8px;opacity:.55}
 .dv-head .ib svg{width:22px;height:22px}
 .dv-slot{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;background:none;padding:6px 8px 8px;margin-bottom:8px;color:var(--text)}
 .dv-slot.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
@@ -453,7 +459,7 @@ body.mob .mrow span.grip{opacity:.6;touch-action:none}
 #dayView{position:fixed;inset:0;z-index:57}
 #dayView[hidden]{display:none}
 .dv-bg{position:absolute;inset:0;background:rgba(0,0,0,.35);animation:fadein .25s}
-.dv-page{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);padding:calc(env(safe-area-inset-top) + 6px) 12px calc(24px + env(safe-area-inset-bottom));
+.dv-page{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);padding:0 12px calc(24px + env(safe-area-inset-bottom));
   box-shadow:-12px 0 30px rgba(0,0,0,.3);animation:pushin .26s ease-out}
 .dv-page.slide{transition:transform .2s ease-out}
 @keyframes pushin{from{transform:translateX(100%)}}
@@ -2582,26 +2588,53 @@ document.addEventListener('touchstart', ()=>{ if(!$('peek').hidden) hidePeek(); 
 
 /* ===== 整天行程：點時間表左邊的日期 =====
    手機上是從右邊推進來的一頁：往右滑（像 iPhone 的返回）或按左上角回到時間表；‹ › 換前一天／後一天；點某個時段 = 打開那格的選單 */
-let dvDate=null;
+// 一天一塊，連續排下去：上下滑就是換天，滑到頭尾自動多載入
+let dvFrom=null, dvTo=null;
+const DV_MORE = 14;
 function dayHTML(date){
-  const now=nowIdx();
-  let h='<div class="dv-head"><button class="ib" data-dv="back" title="返回（往右滑也可以）">'+icon('back',22)+'</button>'
-    + '<button class="ib" data-dv="prev" title="前一天">'+icon('chevl',22)+'</button>'
-    + '<b>'+esc(label(date))+(date===todayStr()?' · 今天':'')+'</b>'
-    + '<button class="ib" data-dv="next" title="後一天">'+icon('chevr',22)+'</button></div>';
+  const now=nowIdx(), today=todayStr(), [y,m,d]=date.split('-').map(Number), mon=new Date(y,m-1,d).getDay()===1;
+  let h='<div class="dv-day'+(mon?' mon':'')+'" data-date="'+date+'"><div class="dv-dh'+(date===today?' today':date<today?' past':'')+'">'+esc(label(date))+(date===today?' · 今天':'')+'</div>';
   for(let s=0;s<4;s++){
-    const i=idx(date,s), cap=slotCap(date,s);
-    h+='<button type="button" class="dv-slot'+(i===now?' now':i<now?' past':'')+'" data-slot="'+s+'" title="點一下打開這格的選單">'
+    const i=idx(date,s), cap=slotCap(date,s), info=cellInfoHTML(date,s), empty=info.includes('pk-empty');
+    h+='<button type="button" class="dv-slot'+(i===now?' now':i<now?' past':'')+(empty?' empty':'')+'" data-slot="'+s+'" title="點一下打開這格的選單">'
       + '<div class="dv-sh">'+icon(SLOT_ICONS[s],16)+SLOTS[s]+(i===now?' · 現在':'')+(cap<1?'<span class="cap" title="事件佔掉後剩下的時間">'+icon('clock',13)+' '+fmtN(cap)+'</span>':'')+'</div>'
-      + cellInfoHTML(date,s)+'</button>';
+      + (empty?'':info)+'</button>';
   }
-  return h;
+  return h+'</div>';
+}
+function daysHTML(from, to){ let h=''; for(let dd=from; dd<=to; dd=addDays(dd,1)) h+=dayHTML(dd); return h; }
+function dvTitle(){   // 上面固定顯示目前看到的那天
+  const p=$('dvPage'), top=p.getBoundingClientRect().top+$('dvHead').offsetHeight+4;
+  const cur=[...p.querySelectorAll('.dv-day')].find(x=>x.getBoundingClientRect().bottom>top);
+  if(cur){ const d=cur.dataset.date; $('dvTitleTxt').textContent=label(d)+(d===todayStr()?' · 今天':''); }
 }
 function openDay(date){
+  dvFrom=addDays(date,-DV_MORE); dvTo=addDays(date,DV_MORE*2);
+  const p=$('dvPage');
+  p.innerHTML='<div class="dv-head" id="dvHead"><button class="ib" data-dv="back" title="返回（往右滑也可以）">'+icon('back',22)+'</button>'
+    + '<b id="dvTitleTxt"></b><button class="ib" data-dv="today" title="回到今天">'+icon('target',20)+'</button></div>'
+    + '<div id="dvList">'+daysHTML(dvFrom, dvTo)+'</div>';
   const was=!$('dayView').hidden;
-  dvDate=date; $('dvPage').innerHTML=dayHTML(date); $('dvPage').scrollTop=0;
   if(!was){ $('dayView').hidden=false; try{ history.pushState({dv:1}, ''); }catch(e){} }
+  dvJump(date);
 }
+function dvJump(date){
+  const p=$('dvPage'), el=p.querySelector('.dv-day[data-date="'+date+'"]'); if(!el) return openDay(date);
+  p.scrollTop += el.getBoundingClientRect().top - p.getBoundingClientRect().top - $('dvHead').offsetHeight;
+  dvTitle();
+}
+$('dvPage').addEventListener('scroll', ()=>{
+  const p=$('dvPage'), L=$('dvList'); if(!L) return;
+  if(p.scrollTop < 600){   // 接近最上面：往前多載入，畫面位置不跳
+    const before=p.scrollHeight; dvFrom=addDays(dvFrom,-DV_MORE);
+    L.insertAdjacentHTML('afterbegin', daysHTML(dvFrom, addDays(dvFrom, DV_MORE-1)));
+    p.scrollTop += p.scrollHeight-before;
+  } else if(p.scrollTop+p.clientHeight > p.scrollHeight-600){
+    const from=addDays(dvTo,1); dvTo=addDays(dvTo,DV_MORE);
+    L.insertAdjacentHTML('beforeend', daysHTML(from, dvTo));
+  }
+  dvTitle();
+}, {passive:true});
 function hideDay(){ const p=$('dvPage'); $('dayView').hidden=true; p.classList.remove('slide'); p.style.transform=''; }
 function backDay(){   // 動畫滑出去，再把瀏覽器的「上一頁」用掉
   if($('dayView').hidden) return;
@@ -2616,9 +2649,9 @@ gridEl.addEventListener('click', e=>{
 $('dayView').addEventListener('click', e=>{
   if(e.target.closest('.dv-bg')){ backDay(); return; }
   const b=e.target.closest('[data-dv]');
-  if(b){ const a=b.dataset.dv; if(a==='back') backDay(); else openDay(addDays(dvDate, a==='prev'?-1:1)); return; }
+  if(b){ if(b.dataset.dv==='back') backDay(); else dvJump(todayStr()); return; }
   const sl=e.target.closest('[data-slot]'); if(!sl) return;
-  const date=dvDate, slot=+sl.dataset.slot;
+  const date=sl.closest('.dv-day').dataset.date, slot=+sl.dataset.slot;
   backDay();
   setTimeout(()=>{ ensureCell(date, slot); gridEl.querySelector('td[data-key="'+date+'|'+slot+'"] .dd')?.click(); }, 240);
 });
