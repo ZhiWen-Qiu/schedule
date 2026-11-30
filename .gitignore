@@ -2,3 +2,5 @@ schedule-import.json
 *.backup.json
 .claude/
 *.local.*
+desktop/*.exe
+desktop/backup/
