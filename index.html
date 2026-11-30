@@ -408,6 +408,74 @@ body.mob .mrow span.grip{opacity:.6;touch-action:none}
 #tghost{position:fixed;left:0;top:0;z-index:80;pointer-events:none;margin:-58px 0 0 -24px;max-width:62vw;padding:7px 12px;border:2px solid var(--line2);border-left-width:5px;border-radius:10px;
   background:var(--panel);color:var(--text);font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 24px rgba(0,0,0,.4);opacity:.96}
 #tghost.ok{border-color:var(--p3)}
+#tghost.del{border-color:var(--warn);color:var(--warn)}
+/* 手機：格子的選單（從下面滑上來，格子本身不變，只框起來） */
+.grid td.menu-open{outline:3px solid var(--accent)!important;outline-offset:-3px}
+#cellMenu{position:fixed;inset:0;z-index:56}
+#cellMenu[hidden]{display:none}
+#cellMenu .cm-bg{position:absolute;inset:0;background:rgba(0,0,0,.4);animation:fadein .2s}
+#cellMenu .cm-panel{position:absolute;left:0;right:0;bottom:0;max-height:72dvh;overflow:auto;overscroll-behavior:contain;background:var(--panel);border-radius:16px 16px 0 0;
+  padding:8px 8px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.35);animation:sheetup .2s ease-out}
+.cm-head{display:flex;align-items:center;gap:8px;padding:10px 10px 6px;font-weight:700;font-size:15px}
+.cm-head svg{color:var(--muted)}
+.cm-grp{padding:10px 12px 4px;font-size:12px;color:var(--muted)}
+.cm-row{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:8px 12px;border:none;border-radius:10px;background:none;text-align:left;font-size:16px;color:var(--text)}
+.cm-row svg{flex:none;color:var(--muted)}
+.cm-row .cm-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-row .cm-lv{flex:none;font-size:12px;font-weight:700}
+.cm-row.danger,.cm-row.danger svg{color:var(--warn)}
+.cm-row:active{background:var(--panel2)}
+/* 長按格子：上面浮出這格的完整內容 */
+#peek{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 92px);z-index:74;max-width:460px;margin:0 auto;padding:8px 10px 10px;border-radius:14px;
+  background:var(--panel);border:1px solid var(--line2);box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none;animation:fadein .15s}
+#peek[hidden]{display:none}
+.pk-h{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);padding:2px 2px 6px}
+.pk-row{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;margin-top:4px;border-radius:8px;background:var(--panel2);box-shadow:inset 4px 0 0 var(--c,var(--accent));font-size:15px;line-height:1.35}
+.pk-row svg{flex:none;margin-top:2px;color:var(--muted)}
+.pk-row .pk-n{flex:1;min-width:0;word-break:break-word}
+.pk-row small{flex:none;color:var(--muted);font-size:12px;margin-top:2px}
+.pk-row .lv{flex:none;font-size:12px;font-weight:700;color:var(--c);margin-top:2px}
+.pk-row.done .pk-n{text-decoration:line-through;opacity:.55}
+.pk-row.dl{background:none;box-shadow:none;padding:2px 8px;font-size:13px;color:var(--muted)}
+.pk-empty{color:var(--muted);padding:4px 8px;font-size:13px}
+/* 整天行程 */
+.grid td.date{cursor:pointer}
+.dv-head{display:flex;align-items:center;gap:4px;padding:6px 4px 8px}
+.dv-head b{flex:1;text-align:center;font-size:17px}
+.dv-head .ib svg{width:22px;height:22px}
+.dv-slot{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;background:none;padding:6px 8px 8px;margin-bottom:8px;color:var(--text)}
+.dv-slot.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.dv-slot.past{opacity:.6}
+.dv-sh{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);padding:2px 2px 0}
+.dv-sh .cap{margin-left:auto;font-variant-numeric:tabular-nums}
+#dayView{position:fixed;inset:0;z-index:57}
+#dayView[hidden]{display:none}
+.dv-bg{position:absolute;inset:0;background:rgba(0,0,0,.35);animation:fadein .25s}
+.dv-page{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;background:var(--bg);padding:calc(env(safe-area-inset-top) + 6px) 12px calc(24px + env(safe-area-inset-bottom));
+  box-shadow:-12px 0 30px rgba(0,0,0,.3);animation:pushin .26s ease-out}
+.dv-page.slide{transition:transform .2s ease-out}
+@keyframes pushin{from{transform:translateX(100%)}}
+.flipx svg{transform:scaleX(-1)}
+@media (min-width:701px){
+  .dv-page{left:50%;right:auto;width:min(560px,94vw);margin-left:max(-280px,-47vw);top:5vh;bottom:5vh;border-radius:16px;animation:fadein .2s}
+}
+@media (min-width:701px){ #cellMenu .cm-panel{left:50%;right:auto;width:min(520px,94vw);margin-left:max(-260px,-47vw);top:8vh;bottom:auto;max-height:84vh;border-radius:16px} }
+/* 垃圾桶：拖曳時出現在上面，拖過去放開就刪除 */
+#trash{display:none;position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);z-index:75;width:64px;height:64px;margin-left:-32px;border-radius:50%;align-items:center;justify-content:center;
+  background:var(--panel);border:2px dashed var(--warn);color:var(--warn);box-shadow:0 6px 20px rgba(0,0,0,.35);transition:transform .12s,background .12s}
+#trash svg{width:26px;height:26px;pointer-events:none}
+body.trashable #trash{display:flex}
+#trash.hot{background:var(--warn);color:#fff;border-style:solid;transform:scale(1.18)}
+/* 多選模式 */
+body.mob.selmode .grid .dd{display:none}
+body.mob.selmode .gridwrap{touch-action:none;outline:2px solid var(--accent);outline-offset:-2px}
+#selBar{position:fixed;left:50%;bottom:calc(70px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:4px;padding:6px 8px 6px 14px;
+  border-radius:999px;background:var(--text);color:var(--panel);box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#selBar[hidden]{display:none}
+#selBar .selcnt{display:inline-flex;align-items:center;gap:6px;margin-right:6px;font-variant-numeric:tabular-nums}
+#selBar .ib{color:var(--panel);padding:8px}
+#selBar .ib svg{width:20px;height:20px}
+#selBar .ib:disabled{opacity:.35}
 #toast span svg{vertical-align:-2px}
 /* 左右滑動換頁的動畫 */
 body.mob.sw-l :is(#main,#money,#memo){animation:swl .24s ease-out}
@@ -451,6 +519,14 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <button class="ib lg" id="setBtn" title="設定"><i data-i="sliders"></i></button>
 </header>
 <div id="sheetBg"></div>
+<div id="peek" hidden></div>
+<div id="dayView" hidden><div class="dv-bg"></div><div class="dv-page" id="dvPage"></div></div>
+<div id="cellMenu" hidden><div class="cm-bg"></div><div class="cm-panel" id="cmPanel"></div></div>
+<div id="trash" title="拖到這裡刪除"><i data-i="trash"></i></div>
+<div id="selBar" hidden><span class="selcnt" title="選到幾個"><i data-i="select"></i><b id="selN">0</b></span>
+  <button class="ib" id="selCopy" title="複製選到的（再到別的格子選「貼到這格」）"><i data-i="copy"></i></button>
+  <button class="ib" id="selDel" title="從時間表移除選到的"><i data-i="trash"></i></button>
+  <button class="ib" id="selDone" title="結束多選"><i data-i="x"></i></button></div>
 <div id="alerts"></div>
 <div id="toast" hidden></div>
 <div id="keysPop" hidden><div class="kbox" id="keysBox"></div></div>
@@ -475,6 +551,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
       <button class="ib" id="planBtn" title="自動排定有 deadline 的任務 (P)"><i data-i="wand"></i></button>
       <button class="ib" id="undoBtn" title="復原 (Ctrl+Z)"><i data-i="undo"></i></button>
       <button class="ib" id="redoBtn" title="重做 (Ctrl+Y)"><i data-i="redo"></i></button>
+      <button class="ib mobonly" id="selBtn" title="多選格子"><i data-i="select"></i></button>
       <span id="clipBar" hidden title="已複製格子：在別的格子選「貼到這格」"><i data-i="copy"></i><button class="ib" id="clipX" title="取消複製"><i data-i="x"></i></button></span>
       <span id="planBar" hidden><button class="ib" id="planReroll" title="重新推薦一個安排 (P)"><i data-i="wand"></i></button><b id="planCount"></b>
         <button class="ib" id="planCancel" title="取消這個安排 (Esc)"><i data-i="x"></i></button>
@@ -843,6 +920,9 @@ const ICONS = {
   grip:'<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>',
   note:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
   back:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  chevl:'<path d="m15 6-6 6 6 6"/>',
+  chevr:'<path d="m9 6 6 6-6 6"/>',
+  select:'<path d="M5 3h2M11 3h2M17 3h2M21 5v2M21 11v2M21 17v2M3 5v2M3 11v2M3 17v2M5 21h2M11 21h2M17 21h2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   cloud:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
   cloudok:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 3.5-3.5"/>',
   cloudup:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 17v-5M9.8 14.2 12 12l2.2 2.2"/>',
@@ -992,6 +1072,7 @@ function markSel(){
     (td.matches('[data-drag="'+id+'"]') ? td : td.querySelector('[data-drag="'+id+'"]'))?.classList.add('sel');
   }
   if(cur) gridEl.querySelector('td[data-key="'+cur+'"]')?.classList.add('cur');
+  updSelBar();
 }
 function clearSel(){ if(!sel.size && !cur) return; sel=new Set(); cur=anchor=null; markSel(); }
 function deleteSel(){
@@ -1093,9 +1174,9 @@ gridEl.addEventListener('click', e=>{
     + ((cp=>cp ? '<optgroup label="複製／貼上">'+cp+'</optgroup>' : '')(
         (inCell.some(t=>!t.done) || evs.some(ev=>occStart(ev, idx(date,slot))===idx(date,slot)) ? '<option value="copy">⧉ 複製這格</option>' : '')
       + (cellClip && cellClip.key!==key ? '<option value="paste">⎘ 貼到這格</option>' : '')));
-  td.innerHTML = '<select>'+html+'</select>';
-  const dsel = td.firstChild;
-  dsel.focus(); try{ dsel.showPicker(); }catch(err){}
+  const dsel = document.createElement('select'); dsel.innerHTML = html;
+  if(isMob()){ td.classList.add('menu-open'); openCellMenu(dsel, td, label(date)+' '+SLOTS[slot]); }   // 手機：格子內容留著，選單從下面滑上來
+  else { td.innerHTML = ''; td.appendChild(dsel); dsel.focus(); try{ dsel.showPicker(); }catch(err){} }
   dsel.onchange = ()=>{
     const [v, eid] = dsel.value.split(':'), ev = evById(+eid);
     if(!v){ renderGrid(); return; }
@@ -2337,9 +2418,15 @@ MOBQ.addEventListener('change', ()=>{
   document.addEventListener('touchstart', e=>{
     fired=false; clearTimeout(timer);
     if(!isMob() || e.touches.length>1) return;
-    const el = e.target.closest?.('[title]'); if(!el || !el.title) return;
+    const cell = e.target.closest?.('#grid td.cell');
+    const el = cell || e.target.closest?.('[title]'); if(!el || (!cell && !el.title)) return;
     x0=e.touches[0].clientX; y0=e.touches[0].clientY;
-    timer=setTimeout(()=>{ if(tdrag.pending || tdrag.active) return; fired=true; toast(esc(el.title)); navigator.vibrate?.(10); }, 450);
+    timer=setTimeout(()=>{
+      if(tdrag.pending || tdrag.active || (selMode && cell)) return;
+      fired=true;
+      if(cell) showPeek(cell.dataset.key);   // 格子：顯示裡面所有東西的完整名字
+      else { toast(esc(el.title)); navigator.vibrate?.(10); }
+    }, 450);
   }, {passive:true});
   document.addEventListener('touchmove', e=>{ if(Math.hypot(e.touches[0].clientX-x0, e.touches[0].clientY-y0)>10) clearTimeout(timer); }, {passive:true});
   document.addEventListener('touchend', e=>{ clearTimeout(timer); if(fired){ fired=false; e.preventDefault(); } });   // 長按完不要再觸發點擊
@@ -2379,6 +2466,7 @@ const tdrag = {pending:false, active:false};
     dt = mkDT();
     if(fire(src, 'dragstart').defaultPrevented){ reset(); return; }
     tdrag.active=true; tdrag.used=true; navigator.vibrate?.(15);
+    const pc = src.closest('#grid td.cell'); if(pc && !selMode) showPeek(pc.dataset.key);   // 長按格子也順便看完整內容
     document.body.classList.add('tdragging');
     ghost = document.createElement('div'); ghost.id='tghost';
     const name = src.querySelector?.('.name')?.textContent || src.title || src.textContent || '';
@@ -2397,6 +2485,7 @@ const tdrag = {pending:false, active:false};
     if(el!==over){ if(over) fire(over, 'dragleave', {relatedTarget:el}); fire(el, 'dragenter', {relatedTarget:over}); over=el; }
     canDrop = fire(el, 'dragover').defaultPrevented;
     ghost?.classList.toggle('ok', canDrop);
+    ghost?.classList.toggle('del', canDrop && !!el.closest?.('#trash'));
     const nb = el.closest?.('header .ptab');
     if(nb!==navHover){
       navHover=nb; clearTimeout(navTimer);
@@ -2416,7 +2505,9 @@ const tdrag = {pending:false, active:false};
     const t=e.touches[0];
     if(tdrag.pending){ if(Math.hypot(t.clientX-sx, t.clientY-sy)>TOL) reset(); return; }   // 先滑動 = 捲動，不是拖曳
     if(!tdrag.active) return;
-    e.preventDefault(); x=t.clientX; y=t.clientY; place(); overAt();
+    e.preventDefault(); x=t.clientX; y=t.clientY; place();
+    if(!$('peek').hidden && Math.hypot(x-sx, y-sy)>20) hidePeek();   // 開始拖了 → 收起完整內容
+    overAt();
   }, {passive:false});
   function end(e){
     if(tdrag.pending){ reset(); return; }
@@ -2429,6 +2520,211 @@ const tdrag = {pending:false, active:false};
   document.addEventListener('touchend', end, {passive:false});
   document.addEventListener('touchcancel', end, {passive:false});
 })();
+
+/* ===== 手機：格子選單（把電腦版的下拉選單畫成下面滑上來的大按鈕） ===== */
+function openCellMenu(dsel, td, title){
+  const ICO = {go:null, add:'plus', rm:'x', clear:'trash', evedit:'edit', evskip:'x', evdel:'trash', fav:'heart', evnew:'plus', copy:'copy', paste:'paste'};
+  const DANGER = ['rm','clear','evskip','evdel'];
+  let h = '<div class="cm-head">'+icon('calendar',16)+esc(title)+'</div>';
+  for(const g of dsel.querySelectorAll('optgroup')){
+    h += '<div class="cm-grp">'+esc(g.label)+'</div>';
+    for(const o of g.querySelectorAll('option')){
+      const [v, id] = o.value.split(':');
+      let txt = o.textContent.replace(/^[✕→＋♥✎⧉⎘]\s*/, ''), lv = '';
+      const m = v==='add' && txt.match(/^(.+?)｜(.*)$/);
+      if(m){ const li=LEVELS.indexOf(m[1]); lv='<span class="cm-lv" style="color:var('+LEVEL_COLORS[li]+')">'+esc(m[1])+'</span>'; txt=m[2]; }
+      const ic = v==='go' ? (id[0]==='t' ? 'list' : 'sign') : ICO[v];
+      h += '<button type="button" class="cm-row'+(DANGER.includes(v)?' danger':'')+'" data-v="'+esc(o.value)+'">'+(ic?icon(ic,18):'')+lv+'<span class="cm-t">'+esc(txt)+'</span></button>';
+    }
+  }
+  $('cmPanel').innerHTML = h; $('cmPanel').scrollTop = 0; $('cellMenu').hidden = false;
+  $('cellMenu').onclick = e=>{
+    const b = e.target.closest('.cm-row');
+    if(!b && !e.target.closest('.cm-bg')) return;
+    $('cellMenu').hidden = true;
+    if(!b){ renderGrid(); return; }
+    dsel.value = b.dataset.v; dsel.onchange();
+  };
+}
+
+/* ===== 一格的完整內容（長按格子、整天行程共用） ===== */
+function cellInfoHTML(date, s){
+  const key=date+'|'+s, i=idx(date,s);
+  let h='';
+  for(const ev of eventsAt(date,s)){
+    const st0=occStart(ev,i), L=evLen(ev);
+    h += '<div class="pk-row'+(occDone(ev,st0)?' done':'')+'">'+icon(evIcon(ev),16)+'<span class="pk-n">'+esc(ev.name)+'</span>'
+      + (L>1 ? '<small>'+(st0===i?'開始':'接續')+'</small>' : (ev.cost??1)!==1 ? '<small>佔 '+fmtN(ev.cost)+'</small>' : '')+'</div>';
+  }
+  for(const t of cellTasks(key).map(taskById).filter(Boolean)){
+    if(t.done && i>nowIdx()) continue;
+    h += '<div class="pk-row'+(t.done?' done':'')+'" style="--c:var('+LEVEL_COLORS[t.level]+')"><b class="lv">'+LEVELS[t.level]+'</b><span class="pk-n">'+esc(t.name)+'</span></div>';
+  }
+  for(const t of db.tasks){
+    if(t.done) continue; const d=dlOf(t);
+    if(d && d.date===date && d.slot===s) h += '<div class="pk-row dl">'+icon('flag',14)+'<span class="pk-n">'+esc(t.name)+'</span><small>deadline</small></div>';
+  }
+  return h || '<div class="pk-empty">—</div>';
+}
+
+/* ===== 手機：長按格子 → 上面浮出這格的完整內容（手指一移動就收起來，變成拖曳） ===== */
+let peekT=0;
+function showPeek(key){
+  const [d,s]=key.split('|');
+  $('peek').innerHTML='<div class="pk-h">'+icon(SLOT_ICONS[+s],15)+esc(label(d)+' '+SLOTS[+s])+'</div>'+cellInfoHTML(d,+s);
+  $('peek').hidden=false; navigator.vibrate?.(10);
+  clearTimeout(peekT); peekT=setTimeout(hidePeek, 5000);
+}
+function hidePeek(){ clearTimeout(peekT); $('peek').hidden=true; }
+document.addEventListener('touchstart', ()=>{ if(!$('peek').hidden) hidePeek(); }, {passive:true, capture:true});
+
+/* ===== 整天行程：點時間表左邊的日期 =====
+   手機上是從右邊推進來的一頁：往右滑（像 iPhone 的返回）或按左上角回到時間表；‹ › 換前一天／後一天；點某個時段 = 打開那格的選單 */
+let dvDate=null;
+function dayHTML(date){
+  const now=nowIdx();
+  let h='<div class="dv-head"><button class="ib" data-dv="back" title="返回（往右滑也可以）">'+icon('back',22)+'</button>'
+    + '<button class="ib" data-dv="prev" title="前一天">'+icon('chevl',22)+'</button>'
+    + '<b>'+esc(label(date))+(date===todayStr()?' · 今天':'')+'</b>'
+    + '<button class="ib" data-dv="next" title="後一天">'+icon('chevr',22)+'</button></div>';
+  for(let s=0;s<4;s++){
+    const i=idx(date,s), cap=slotCap(date,s);
+    h+='<button type="button" class="dv-slot'+(i===now?' now':i<now?' past':'')+'" data-slot="'+s+'" title="點一下打開這格的選單">'
+      + '<div class="dv-sh">'+icon(SLOT_ICONS[s],16)+SLOTS[s]+(i===now?' · 現在':'')+(cap<1?'<span class="cap" title="事件佔掉後剩下的時間">'+icon('clock',13)+' '+fmtN(cap)+'</span>':'')+'</div>'
+      + cellInfoHTML(date,s)+'</button>';
+  }
+  return h;
+}
+function openDay(date){
+  const was=!$('dayView').hidden;
+  dvDate=date; $('dvPage').innerHTML=dayHTML(date); $('dvPage').scrollTop=0;
+  if(!was){ $('dayView').hidden=false; try{ history.pushState({dv:1}, ''); }catch(e){} }
+}
+function hideDay(){ const p=$('dvPage'); $('dayView').hidden=true; p.classList.remove('slide'); p.style.transform=''; }
+function backDay(){   // 動畫滑出去，再把瀏覽器的「上一頁」用掉
+  if($('dayView').hidden) return;
+  const p=$('dvPage'); p.classList.add('slide'); p.style.transform='translateX(100%)';
+  setTimeout(()=>{ hideDay(); if(history.state?.dv) history.back(); }, 200);
+}
+window.addEventListener('popstate', ()=>{ if(!$('dayView').hidden) backDay(); });   // 瀏覽器的返回鍵／返回手勢
+gridEl.addEventListener('click', e=>{
+  const d=e.target.closest('td.date'); if(!d) return;
+  const k=d.parentElement.querySelector('td.cell')?.dataset.key; if(k) openDay(k.split('|')[0]);
+});
+$('dayView').addEventListener('click', e=>{
+  if(e.target.closest('.dv-bg')){ backDay(); return; }
+  const b=e.target.closest('[data-dv]');
+  if(b){ const a=b.dataset.dv; if(a==='back') backDay(); else openDay(addDays(dvDate, a==='prev'?-1:1)); return; }
+  const sl=e.target.closest('[data-slot]'); if(!sl) return;
+  const date=dvDate, slot=+sl.dataset.slot;
+  backDay();
+  setTimeout(()=>{ ensureCell(date, slot); gridEl.querySelector('td[data-key="'+date+'|'+slot+'"] .dd')?.click(); }, 240);
+});
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('dayView').hidden){ e.stopImmediatePropagation(); backDay(); } }, true);
+// 往右滑返回：頁面跟著手指走，放開時超過 1/4 寬（或甩得夠快）就回去
+(()=>{
+  const p=$('dvPage'); let bx=0, by=0, bt=0, dx=0, on=false, decided=false;
+  p.addEventListener('touchstart', e=>{ if(e.touches.length!==1) return; bx=e.touches[0].clientX; by=e.touches[0].clientY; bt=Date.now(); dx=0; on=false; decided=false; }, {passive:true});
+  p.addEventListener('touchmove', e=>{
+    const t=e.touches[0], mx=t.clientX-bx, my=t.clientY-by;
+    if(!decided){ if(Math.abs(mx)<8 && Math.abs(my)<8) return; decided=true; on = mx>0 && Math.abs(my)<mx; }
+    if(!on) return;
+    e.preventDefault(); dx=Math.max(0,mx); p.classList.remove('slide'); p.style.transform='translateX('+dx+'px)';
+  }, {passive:false});
+  p.addEventListener('touchend', ()=>{
+    if(!on) return; on=false;
+    const fast = dx>40 && dx/(Date.now()-bt) > 0.5;
+    if(dx > p.offsetWidth/4 || fast) backDay();
+    else { p.classList.add('slide'); p.style.transform=''; }
+  });
+})();
+
+/* ===== 手機：多選格子 =====
+   點格子 = 選／取消；手指滑過去 = 選一整片（滑到上下邊緣會自動捲動）；長按選到的任務拖走 = 整批搬 */
+var selMode = false;
+function updSelBar(){
+  const b=$('selBar'); if(!b) return;
+  let show=false; try{ show = selMode && isMob() && !layout.page && (layout.mv||'a')==='a'; }catch(e){}
+  b.hidden = !show; $('selN').textContent = sel.size;
+  $('selCopy').disabled = $('selDel').disabled = !sel.size;
+}
+function setSelMode(on){
+  selMode = on; document.body.classList.toggle('selmode', on); $('selBtn').classList.toggle('on', on);
+  if(!on) clearSel();
+  if(on) toast('<span>點格子選取／取消；手指滑過去一次選一片</span>');
+  updSelBar();
+}
+$('selBtn').onclick = ()=>setSelMode(!selMode);
+$('selDone').onclick = e=>{ e.stopPropagation(); setSelMode(false); };
+$('selDel').onclick = e=>{ e.stopPropagation(); const n=sel.size; deleteSel(); if(n===1) toast(icon('trash',15)+' 從時間表移除 1 個'); };
+$('selCopy').onclick = e=>{ e.stopPropagation(); const n=sel.size; copySel(); setSelMode(false); toast('<span>已複製 '+n+' 個｜點格子 → ⎘ 貼到這格</span>'); };
+(()=>{
+  let start=null, base=null, moved=false, last=null, xy=null, tick=0;
+  const keyAt = (x,y)=>document.elementFromPoint(x,y)?.closest?.('#grid td.cell')?.dataset.key;
+  function paint(){
+    if(!start || !xy || tdrag.active) return;
+    const k = keyAt(xy[0], xy[1]);
+    if(k && k!==last){ last=k; moved=true; sel=new Set([...base, ...rectItems(start, k)]); anchor=start; cur=k; markSel(); }
+    const r=wrapEl.getBoundingClientRect(), Z=60;   // 上下邊緣自動捲動
+    asEl=wrapEl; asT=performance.now(); asV = xy[1]<r.top+Z ? -14 : xy[1]>r.bottom-Z ? 14 : 0;
+    if(asV && !asRaf) asRaf=requestAnimationFrame(asStep);
+  }
+  gridEl.addEventListener('touchstart', e=>{
+    if(!selMode || !isMob() || e.touches.length!==1) return;
+    const k = e.target.closest('td.cell')?.dataset.key; if(!k) return;
+    start=k; last=k; base=new Set(sel); moved=false; xy=[e.touches[0].clientX, e.touches[0].clientY];
+    clearInterval(tick); tick=setInterval(paint, 80);
+  }, {passive:true});
+  gridEl.addEventListener('touchmove', e=>{
+    if(!start || tdrag.active) return;
+    e.preventDefault(); xy=[e.touches[0].clientX, e.touches[0].clientY]; paint();
+  }, {passive:false});
+  function end(e){
+    if(!start) return;
+    clearInterval(tick); asV=0;
+    const k=start; start=null;
+    if(tdrag.active || tdrag.used) return;
+    e.preventDefault();   // 不要再觸發一般的點格子
+    if(!moved && e.type==='touchend'){
+      const items=cellItems(k);
+      if(items.length){ if(items.every(x=>sel.has(x))) items.forEach(x=>sel.delete(x)); else items.forEach(x=>sel.add(x)); }
+      else toast('<span>這格沒有任務可以選</span>');
+      cur=anchor=k; markSel();
+    }
+  }
+  gridEl.addEventListener('touchend', end, {passive:false});
+  gridEl.addEventListener('touchcancel', end, {passive:false});
+})();
+
+/* ===== 垃圾桶：拖曳時出現，拖過去放開就刪除（電腦版、手機都有） =====
+   時間表上的任務 → 從那格移除；選到的一批 → 全部移除；事件 → 重複的只刪那一次，不重複的刪掉事件
+   任務列表的任務 → 刪除任務（會先問）；錢和資源的項目 → 刪除 */
+function trashKind(){
+  if(typeof mDrag!=='undefined' && mDrag!=null) return 'money';
+  if(dragId!=null) return 'tasklist';
+  if(gDrag && gDrag.from) return gDrag.kind;
+  return null;
+}
+document.addEventListener('dragstart', ()=>setTimeout(()=>{ if(trashKind()) document.body.classList.add('trashable'); }, 0), true);
+document.addEventListener('dragend', ()=>{ document.body.classList.remove('trashable'); $('trash').classList.remove('hot'); }, true);
+$('trash').addEventListener('dragover', e=>{ if(!trashKind()) return; e.preventDefault(); e.dataTransfer.dropEffect='move'; $('trash').classList.add('hot'); });
+$('trash').addEventListener('dragleave', e=>{ if(!$('trash').contains(e.relatedTarget)) $('trash').classList.remove('hot'); });
+$('trash').addEventListener('drop', e=>{
+  e.preventDefault();
+  const k=trashKind(), g=gDrag, tid=dragId, md=(typeof mDrag!=='undefined'?mDrag:null);
+  document.body.classList.remove('trashable'); $('trash').classList.remove('hot');
+  if(k==='money'){ endMDrag(); db.money[md.k].splice(md.i,1); save(); renderMoney(); toast(icon('trash',15)+' 已刪除'); return; }
+  endGDrag(); if(typeof endDrag==='function') endDrag();
+  if(k==='tasklist'){ document.querySelector('#tasks [data-act="del"][data-id="'+tid+'"]')?.click(); return; }
+  if(k==='sel'){ const n=sel.size; deleteSel(); if(n===1) toast(icon('trash',15)+' 從時間表移除 1 個'); return; }
+  if(k==='task'){ removeTask(g.from, g.id); save(); render(); toast(icon('trash',15)+' 從時間表移除「'+esc(taskById(g.id)?.name||'')+'」'); return; }
+  if(k==='ev'){
+    const ev=evById(g.id); if(!ev) return;
+    const [fd,fs]=g.from.split('|'), j=occStart(ev, idx(fd,+fs)) ?? idx(fd,+fs);
+    if(isRep(ev)){ (ev.skip ||= []).push(dateOfDay(Math.floor(j/4))); save(); render(); toast(icon('trash',15)+' 刪除「'+esc(ev.name)+'」這一次'); }
+    else if(deleteEvent(ev)){ save(); render(); toast(icon('trash',15)+' 刪除「'+esc(ev.name)+'」'); }
+  }
+});
 
 /* ===== 手機：左右滑動換頁（像電腦版的 Tab 鍵） =====
    順序：時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄；往左滑 = 下一頁，往右滑 = 上一頁 */
@@ -2447,7 +2743,8 @@ const tdrag = {pending:false, active:false};
   }
   let sx=0, sy=0, st=0, ok=false;
   document.addEventListener('touchstart', e=>{
-    ok = isMob() && e.touches.length===1 && !document.body.classList.contains('sheet-open')
+    ok = isMob() && e.touches.length===1 && !document.body.classList.contains('sheet-open') && $('cellMenu').hidden && $('dayView').hidden
+      && !(selMode && e.target.closest?.('#grid'))
       && !e.target.closest?.('input,textarea,select,.kbox,.popbg,#keysPop,.icopop,.combo-list')
       && $('setPop').hidden;
     if(!ok) return;
