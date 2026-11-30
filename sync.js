@@ -49,7 +49,17 @@ function initClient(){
 function connect(){
   initClient();
   if(!tokenClient){ hooks.toast('Google 登入還在載入，等一下再按一次'); loadGis().then(initClient).catch(()=>{}); return; }
-  tokenClient.requestAccessToken({prompt: ''});
+  // login_hint：瀏覽器登入好幾個 Google 帳號時，直接用上次那個，不用再選帳號
+  tokenClient.requestAccessToken(meta.hint ? {prompt: '', login_hint: meta.hint} : {prompt: ''});
+}
+// 記下這次用的是哪個 Google 帳號（只存在這台裝置）
+async function rememberAccount(){
+  if(meta.hint) return;
+  try{
+    const r = await api(API+'/about?fields=user(emailAddress)');
+    const email = (await r.json()).user?.emailAddress;
+    if(email){ meta.hint = email; saveMeta(); }
+  }catch(e){}
 }
 // 連過的裝置：重新打開或權杖過期後，第一次點畫面就自動重新連線（之前同意過，Google 視窗會自己關掉）
 // 用 pointerup：手機上要「放開手指」才算使用者操作，彈出視窗才不會被擋
@@ -58,6 +68,8 @@ let autoArmed = true;
 document.addEventListener('pointerup', e=>{
   if(!hooks || !autoArmed || !meta.connected || hasToken() || busy) return;
   if(e.target.closest && e.target.closest('#syncBtn,#setSync,#setDisc')) return;   // 這些按鈕自己會處理
+  initClient();
+  if(!tokenClient) return;   // Google 登入元件還沒載入好：先不要用掉這次機會，下次點再試
   autoArmed = false;
   connect();
 }, true);
@@ -153,6 +165,7 @@ async function sync(){
   if(!hasToken()){ setState(idleState()); return; }
   busy = true; setState('busy');
   try{
+    rememberAccount();
     do{ again = false; await syncOnce(); } while(again);
     setState('ok');
   }catch(e){
