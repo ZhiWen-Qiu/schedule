@@ -1969,6 +1969,7 @@ function updSheet(){
 function showForm(){ if(layout.hideForm){ layout.hideForm=false; applyFormVis(); saveLayout(); } }
 // 點表單以外的地方就收起表單（正在編輯的話順便取消編輯；新增到一半的內容會留著）
 document.addEventListener('pointerdown', e=>{
+  if(isMob()) return;   // 手機：交給後面的灰色背景（點灰色只會關掉，不會點到後面的東西）
   if(layout.hideForm || !e.target.closest || e.target.closest('#form,#evForm,#formBtn')) return;
   if($('fId').value) resetForm();
   if($('eId').value) resetEvForm();
@@ -2701,6 +2702,48 @@ document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('dayView').h
     else { p.classList.add('slide'); p.style.transform=''; }
   });
 })();
+
+/* ===== 手機：下面滑上來的面板（表單、格子選單） =====
+   點灰色背景 = 關掉（那一下不會點到後面的東西）；往下滑 = 關掉（面板跟著手指，滑不夠遠就彈回去） */
+function closeFormSheet(){
+  if($('fId').value) resetForm();
+  if($('eId').value) resetEvForm();   // 新增到一半的內容留著，下次打開還在
+  layout.hideForm=true; applyFormVis(); saveLayout(); document.activeElement?.blur?.();
+}
+$('sheetBg').addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); closeFormSheet(); });
+function sheetSwipe(el, close){
+  let x0=0, y0=0, t0=0, dy=0, on=false, decided=false;
+  el.addEventListener('touchstart', e=>{
+    on=false; decided=true;
+    if(e.touches.length!==1 || !isMob()) return;
+    x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); dy=0; decided=false;
+  }, {passive:true});
+  el.addEventListener('touchmove', e=>{
+    const t=e.touches[0], mx=t.clientX-x0, my=t.clientY-y0;
+    if(!decided){
+      if(Math.abs(mx)<8 && Math.abs(my)<8) return;
+      decided=true;   // 往下、而且面板已經捲到最上面，才算要關掉（不然就是正常捲動）
+      on = my>0 && Math.abs(mx)<my && el.scrollTop<=0 && !e.target.closest('textarea,.combo-list,.icopop');
+      if(on) document.activeElement?.blur?.();
+    }
+    if(!on) return;
+    e.preventDefault(); dy=Math.max(0,my);
+    el.style.transition='none'; el.style.transform='translateY('+dy+'px)';
+  }, {passive:false});
+  const end=()=>{
+    if(!on) return; on=false;
+    const fast = dy>40 && dy/(Date.now()-t0)>0.5;
+    el.style.transition='transform .18s ease-out';
+    if(dy>Math.min(140, el.offsetHeight*0.3) || fast){
+      el.style.transform='translateY(110%)';
+      setTimeout(()=>{ el.style.transition=''; el.style.transform=''; close(); }, 180);
+    } else { el.style.transform=''; setTimeout(()=>{ el.style.transition=''; }, 200); }
+  };
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+}
+sheetSwipe($('form'), closeFormSheet);
+sheetSwipe($('evForm'), closeFormSheet);
+sheetSwipe($('cmPanel'), ()=>{ $('cellMenu').hidden=true; renderGrid(); });
 
 /* ===== 手機：多選格子 =====
    點格子 = 選／取消；手指滑過去 = 選一整片（滑到上下邊緣會自動捲動）；長按選到的任務拖走 = 整批搬 */
