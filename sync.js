@@ -39,7 +39,7 @@ function initClient(){
       if(r.error){ setState('error', r.error_description || r.error); return; }
       if(!google.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)){ setState('error', '沒有給 Google Drive 的權限'); return; }
       token = r.access_token; tokenExp = Date.now() + (Number(r.expires_in||3600) - 60)*1000;
-      meta.connected = true; saveMeta();
+      meta.connected = true; saveMeta(); autoArmed = true;
       sync();
     },
     error_callback: e=>{ setState(idleState(), ''); if(e && e.type && e.type!=='popup_closed') hooks.toast('Google 登入失敗：'+e.type); },
@@ -51,6 +51,16 @@ function connect(){
   if(!tokenClient){ hooks.toast('Google 登入還在載入，等一下再按一次'); loadGis().then(initClient).catch(()=>{}); return; }
   tokenClient.requestAccessToken({prompt: ''});
 }
+// 連過的裝置：重新打開或權杖過期後，第一次點畫面就自動重新連線（之前同意過，Google 視窗會自己關掉）
+// 用 pointerup：手機上要「放開手指」才算使用者操作，彈出視窗才不會被擋
+// 失敗或把視窗關掉的話，這次就不再自動試，改點雲朵
+let autoArmed = true;
+document.addEventListener('pointerup', e=>{
+  if(!hooks || !autoArmed || !meta.connected || hasToken() || busy) return;
+  if(e.target.closest && e.target.closest('#syncBtn,#setSync,#setDisc')) return;   // 這些按鈕自己會處理
+  autoArmed = false;
+  connect();
+}, true);
 function disconnect(){
   if(token){ try{ google.accounts.oauth2.revoke(token, ()=>{}); }catch(e){} }
   token = null; tokenExp = 0; clearTimeout(pushTimer);
