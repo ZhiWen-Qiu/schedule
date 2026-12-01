@@ -527,6 +527,10 @@ body.mob form.add::before{content:"";position:absolute;top:9px;left:50%;width:40
 body.mob form.add input,body.mob form.add select{min-height:40px}
 body.mob form.add .actions.right button.primary{min-height:44px;min-width:50%}
 body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px;min-height:44px;justify-content:center}
+#sheetBtn{position:relative}
+#sheetNo{position:absolute;right:1px;bottom:0;font-size:10px;line-height:1;color:var(--accent)}
+.cm-row.on{background:var(--accent-bg, rgba(127,127,255,.15))}
+.cm-row .cm-acts{margin-left:auto;display:flex;gap:2px}
 #clipBar{display:inline-flex;align-items:center;gap:2px;padding:0 2px 0 8px;margin-left:6px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent)}
 #clipBar[hidden]{display:none}
 @keyframes sheetup{from{transform:translateY(100%)}}
@@ -586,6 +590,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
       <button class="ib" id="planBtn" title="自動排定有 deadline 的任務 (P)"><i data-i="wand"></i></button>
       <button class="ib" id="undoBtn" title="復原 (Ctrl+Z)"><i data-i="undo"></i></button>
       <button class="ib" id="redoBtn" title="重做 (Ctrl+Y)"><i data-i="redo"></i></button>
+      <button class="ib" id="sheetBtn" title="時間表：切換／複製一份"><i data-i="files"></i><b id="sheetNo"></b></button>
       <button class="ib mobonly" id="selBtn" title="多選格子"><i data-i="select"></i></button>
       <span id="clipBar" hidden title="已複製格子：在別的格子選「貼到這格」"><i data-i="copy"></i><button class="ib" id="clipX" title="取消複製"><i data-i="x"></i></button></span>
       <span id="planBar" hidden><button class="ib" id="planReroll" title="重新推薦一個安排 (P)"><i data-i="wand"></i></button><b id="planCount"></b>
@@ -681,6 +686,10 @@ function normalize(d){
   d.events ||= []; d.nextEv ||= 1; d.favs ||= [];
   d.memos ||= []; d.nextMemo ||= 1;
   d.money ||= moneySeed(); d.money.goals ||= []; d.money.items ||= []; d.money.res ||= [];
+  // 好幾份時間表：目前這份的任務和格子放在 d.tasks／d.assign，其他份收在 sheets[i].data
+  if(!Array.isArray(d.sheets) || !d.sheets.length) d.sheets = [{id:1, name:'時間表 1'}];
+  if(!d.sheets.some(x=>x.id===d.sheet)) d.sheet = (d.sheets.find(x=>!x.data) || d.sheets[0]).id;
+  for(const x of d.sheets) if(x.id===d.sheet) delete x.data; else x.data ||= {tasks:[], assign:{}, nextId:1};
   for(const k in d.assign){ const v=d.assign[k]; if(!Array.isArray(v)) d.assign[k]=[v]; }   // 舊資料：一格一個任務 → 陣列
   const ids = new Set(d.tasks.map(t=>t.id));
   for(const t of d.tasks){
@@ -924,6 +933,7 @@ const ICONS = {
   minus:'<path d="M5 12h14"/>',
   bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
   wand:'<path d="M4 20 15 9M17 3v3M15.5 4.5h3M20 8v2M19 9h2M12 4v1.5M11.25 4.75h1.5"/>',
+  files:'<rect x="8" y="3" width="13" height="15" rx="2"/><path d="M5 7v12a2 2 0 0 0 2 2h9"/>',
   copy:'<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
   paste:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
   undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
@@ -1633,9 +1643,10 @@ $('events').addEventListener('dblclick', e=>{
 // 刪掉事件時，用它當 deadline 的任務改成固定時間（保留目前的 deadline）
 function deleteEvent(ev){
   const linked = db.tasks.filter(t=>t.dlEv===ev.id);
+  const other = db.sheets.flatMap(x=>x.data ? x.data.tasks.filter(t=>t.dlEv===ev.id) : []);   // 其他份時間表的任務也一起改
   if(!confirm('刪除事件「'+ev.name+'」？'+(linked.length?'\n有 '+linked.length+' 個任務用它當 deadline，會改成固定時間。':''))) return false;
   const n = nextOcc(ev);
-  for(const t of linked){ t.dl = {date:n.date, slot:n.slot}; t.dlEv = null; }
+  for(const t of [...linked, ...other]){ t.dl = {date:n.date, slot:n.slot}; t.dlEv = null; }
   db.events = db.events.filter(x=>x!==ev);
   return true;
 }
@@ -2366,6 +2377,73 @@ $('export').onclick=()=>{
   a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));
   a.download='schedule-'+todayStr()+'.json'; a.click(); URL.revokeObjectURL(a.href);
 };
+/* ===== 好幾份時間表：複製一整份（任務＋格子），之後可以切換；事件、最愛、備忘錄、錢共用 ===== */
+function curSheet(){ return db.sheets.find(x=>x.id===db.sheet); }
+function updateSheetBtn(){
+  const n = db.sheets.length, i = db.sheets.indexOf(curSheet());
+  $('sheetNo').textContent = n>1 ? i+1 : '';
+  $('sheetBtn').title = '時間表：'+curSheet().name+'（切換／複製一份）';
+}
+function afterSheetChange(){
+  db = normalize(db);
+  if(plan){ plan=null; showPlanBar(); }
+  if($('fId').value) resetForm();
+  clearSel(); cellClip = null;
+  ensureOrder(); save(); renderFormGroups(); render(); updateSheetBtn();
+}
+function switchSheet(id){
+  const a = curSheet(), b = db.sheets.find(x=>x.id===id);
+  if(!b || a===b) return;
+  a.data = {tasks:db.tasks, assign:db.assign, nextId:db.nextId};
+  db.tasks = b.data.tasks; db.assign = b.data.assign; db.nextId = b.data.nextId; delete b.data;
+  db.sheet = id; afterSheetChange();
+  toast(icon('files',15)+' '+esc(b.name));
+}
+function copySheet(){
+  const a = curSheet(), id = Math.max(...db.sheets.map(x=>x.id))+1;
+  let name = a.name.replace(/ 複本( \d+)?$/,'')+' 複本', k = 2;
+  const base = name; while(db.sheets.some(x=>x.name===name)) name = base+' '+(k++);
+  const data = JSON.parse(JSON.stringify({tasks:db.tasks, assign:db.assign, nextId:db.nextId}));
+  db.sheets.splice(db.sheets.indexOf(a)+1, 0, {id, name, data});
+  switchSheet(id);
+}
+function renameSheet(id){
+  const x = db.sheets.find(x=>x.id===id); const n = prompt('時間表名稱', x.name);
+  if(n==null || !n.trim() || n.trim()===x.name) return;
+  x.name = n.trim(); save(); updateSheetBtn(); openSheetMenu();
+}
+function deleteSheet(id){
+  if(db.sheets.length<2) return;
+  const x = db.sheets.find(x=>x.id===id);
+  if(!confirm('刪除時間表「'+x.name+'」？裡面的任務和格子都會刪掉（可以復原）。')) return;
+  if(id===db.sheet){ const i = db.sheets.indexOf(x); switchSheet(db.sheets[i ? i-1 : 1].id); }
+  db.sheets = db.sheets.filter(y=>y!==x); save(); updateSheetBtn();
+}
+function openSheetMenu(){
+  let h = '<div class="cm-head">'+icon('files',16)+'時間表</div>';
+  for(const x of db.sheets){
+    const n = x.data ? x.data.tasks.filter(t=>!t.done).length : db.tasks.filter(t=>!t.done).length;
+    h += '<div class="cm-row'+(x.id===db.sheet?' on':'')+'" data-s="'+x.id+'" role="button" title="切換到這份">'
+      + icon(x.id===db.sheet?'check':'files',18)+'<span class="cm-t">'+esc(x.name)+'</span><small title="未完成的任務">'+n+'</small>'
+      + '<span class="cm-acts"><button type="button" class="ib" data-sa="ren" data-s="'+x.id+'" title="改名">'+icon('edit',16)+'</button>'
+      + (db.sheets.length>1 ? '<button type="button" class="ib" data-sa="del" data-s="'+x.id+'" title="刪除">'+icon('trash',16)+'</button>' : '')
+      + '</span></div>';
+  }
+  h += '<button type="button" class="cm-row" data-sa="copy" title="複製目前這份（任務和格子），事件、備忘錄、錢共用">'+icon('copy',18)+'<span class="cm-t">複製「'+esc(curSheet().name)+'」</span></button>';
+  $('cmPanel').innerHTML = h; $('cmPanel').scrollTop = 0; $('cellMenu').hidden = false;
+  $('cellMenu').onclick = e=>{
+    const b = e.target.closest('[data-sa]'), r = e.target.closest('.cm-row');
+    if(!b && !r && !e.target.closest('.cm-bg')) return;
+    $('cellMenu').hidden = true;
+    if(b){ const id = +b.dataset.s;
+      if(b.dataset.sa==='copy') copySheet(); else if(b.dataset.sa==='ren') renameSheet(id); else deleteSheet(id);
+      return; }
+    if(r) switchSheet(+r.dataset.s);
+  };
+}
+$('sheetBtn').onclick = openSheetMenu;
+updateSheetBtn();
+
 $('import').onclick=()=>$('importFile').click();
 $('importFile').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
@@ -2376,7 +2454,7 @@ $('importFile').onchange=async e=>{
 };
 
 function render(){
-  renderFormAfter(); updHideBtn();
+  renderFormAfter(); updHideBtn(); updateSheetBtn();
   renderGrid(); renderTasks(); renderEvents(); renderBlocks(); renderMoney(); renderMemo(); dvRefresh();
   if(!$('fId').value){ const v=$('fDlEv').value; fillDlEvOptions(); $('fDlEv').value = evById(+v) ? v : ''; syncDlInputs(); }
 }
