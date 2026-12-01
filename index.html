@@ -2871,7 +2871,12 @@ function trashKind(){
   return null;
 }
 document.addEventListener('dragstart', ()=>setTimeout(()=>{ if(trashKind()) document.body.classList.add('trashable'); }, 0), true);
-document.addEventListener('dragend', ()=>{ document.body.classList.remove('trashable'); $('trash').classList.remove('hot'); }, true);
+function hideTrash(){ document.body.classList.remove('trashable'); $('trash').classList.remove('hot'); }
+document.addEventListener('dragend', hideTrash, true);
+// 放開後如果被拖的東西已經重畫掉，dragend 不會傳到 document，垃圾桶就會一直留著；
+// 所以放開（drop）之後、或滑鼠/手指再動（拖曳中不會觸發 mousemove）時也收起來
+document.addEventListener('drop', ()=>setTimeout(hideTrash, 0), true);
+['mousemove','pointerdown'].forEach(t=>document.addEventListener(t, ()=>{ if(document.body.classList.contains('trashable')) hideTrash(); }, true));
 $('trash').addEventListener('dragover', e=>{ if(!trashKind()) return; e.preventDefault(); e.dataTransfer.dropEffect='move'; $('trash').classList.add('hot'); });
 $('trash').addEventListener('dragleave', e=>{ if(!$('trash').contains(e.relatedTarget)) $('trash').classList.remove('hot'); });
 $('trash').addEventListener('drop', e=>{
