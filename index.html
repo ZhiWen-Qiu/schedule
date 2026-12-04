@@ -338,6 +338,26 @@ form.add input:disabled,form.add select:disabled{opacity:.5}
 .ib:hover{border-color:var(--line);color:var(--text);background:var(--panel2)}
 .ib.sm{width:20px;height:20px;padding:0;border-color:var(--line);font-size:13px}
 .task.bad .ib.sm{background:var(--panel)}
+/* milestone：任務卡片裡依序完成的步驟 */
+.mss{display:flex;flex-direction:column;gap:2px;margin:6px 0 0 6px;padding-left:8px;border-left:2px solid var(--line)}
+.ms{display:flex;align-items:center;gap:6px;min-height:26px;padding:1px 4px;border-radius:5px;font-size:13px}
+.ms:hover{background:var(--panel2)}
+.ms[draggable]{cursor:grab}
+.ms.cur{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.ms.cur .msn{font-weight:600}
+.ms .msn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms.done .msn{text-decoration:line-through;opacity:.55}
+.ms.lock .msn{opacity:.6}
+.ms .mi{font-size:12px}
+.ms .msk{color:var(--muted);font-size:11px;min-width:14px;text-align:right;font-variant-numeric:tabular-nums}
+.ms input:not([type=checkbox]){padding:2px 6px;background:transparent}
+.ms input.msname{flex:1}
+.ms input.msest{flex:none;width:58px}
+.ms.add input{flex:1;border-style:dashed}
+.ms.dragsrc{opacity:.35}
+.ms.drop-before{box-shadow:0 -2px 0 var(--accent)}
+.ms.drop-after{box-shadow:0 2px 0 var(--accent)}
+.ms .grip{cursor:grab;opacity:.6}
 .task .warn{color:var(--warn);font-weight:600;font-size:12px;margin-top:6px}
 .task .hint{color:var(--muted);font-size:12px;margin-top:6px}
 .g{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 7px;color:var(--muted)}
@@ -697,12 +717,33 @@ function normalize(d){
     t.afterEvs = Array.isArray(t.afterEvs) ? t.afterEvs.filter(x=>d.events.some(e=>e.id===x.id)) : [];   // 某個事件（那一次）結束後
     t.afterAt ||= null;   // 某個時間之後 {date, slot}
   }
+  // milestone：父任務的 ms = 依序的子任務 id；子任務記 parent。只有一層
+  const byId = new Map(d.tasks.map(t=>[t.id,t]));
+  for(const t of d.tasks) if(t.parent!=null) t.ms = [];
+  for(const t of d.tasks){
+    const ms = Array.isArray(t.ms) ? t.ms.filter((id,i,a)=>byId.has(id) && id!==t.id && a.indexOf(id)===i) : [];
+    if(ms.length) t.ms = ms; else delete t.ms;
+    for(const id of ms) byId.get(id).parent = t.id;
+  }
+  for(const t of d.tasks) if(t.parent!=null && !(byId.get(t.parent)?.ms||[]).includes(t.id)) delete t.parent;
+  syncMs(d.tasks);
   return d;
+}
+// 子任務跟著父任務的階級、分組、隱藏；父任務 = 全部 milestone 都完成才算完成
+function syncMs(tasks){
+  const byId = new Map(tasks.map(t=>[t.id,t]));
+  for(const p of tasks){
+    if(!p.ms?.length) continue;
+    const ms = p.ms.map(id=>byId.get(id)).filter(Boolean);
+    for(const m of ms){ m.level=p.level; m.groups=[...p.groups]; m.hide=!!p.hide; m.after=[]; m.afterEvs=[]; m.afterAt=null; m.dl=null; m.dlEv=null; }
+    p.done = ms.every(m=>m.done);
+  }
 }
 // 每次存檔前記下上一版，給復原／重做用
 let lastSaved = null, undoStack = [], redoStack = [];
 const UNDO_MAX = 100;
 function save(){
+  syncMs(db.tasks);
   const cur = JSON.stringify(db);
   const changed = lastSaved!=null && cur!==lastSaved;
   if(changed){ undoStack.push(lastSaved); if(undoStack.length>UNDO_MAX) undoStack.shift(); redoStack = []; }
@@ -800,16 +841,32 @@ function evEnded(ev){ const n=nextOcc(ev); return idx(n.date,n.slot)+evLen(ev)-1
 function repText(ev){ return (ev.rep&&ev.rep!=='none') ? REPEATS[ev.rep]+(ev.until?' → '+label(ev.until):'') : ''; }
 
 /* ===== 計算 ===== */
-function dlOf(t){ const ev = t.dlEv && evById(t.dlEv); return ev ? nextOcc(ev) : t.dl; }
+function dlOf(t){ const p=parentOf(t); if(p) return dlOf(p); const ev = t.dlEv && evById(t.dlEv); return ev ? nextOcc(ev) : t.dl; }   // milestone 用父任務的 deadline
 function ownEnd(t){ const d=dlOf(t); return d ? idx(d.date,d.slot)+(DEADLINE_SLOT_INCLUSIVE?1:0) : null; }
 // 真正要做完的時間：自己的 deadline，和「之後要做的任務」倒推回來的時間，取比較早的
 function dlEnd(t){ return effDl(t).end; }
 
 /* ===== 前置任務：t.after = 要先做完的任務 id ===== */
 const taskById = id => db.tasks.find(x=>x.id===id);
-function prereqs(t){ return (t.after||[]).map(taskById).filter(Boolean); }
+/* milestone：父任務 p.ms = 依序的子任務；第 k 個要等第 k−1 個完成（第一個等父任務的前置任務），不能跳過 */
+const hasMs = t => !!t.ms?.length;
+const parentOf = t => t.parent!=null ? taskById(t.parent) || null : null;
+const msOf = p => (p.ms||[]).map(taskById).filter(Boolean);
+const curMs = p => msOf(p).find(m=>!m.done) || null;
+const idsOf = t => hasMs(t) ? t.ms : [t.id];          // 時間表上算這個任務的格子：有 milestone 就是它們的格子
+const tn = t => { const p=parentOf(t); return p ? p.name+' › '+t.name : t.name; };
+const estOf = t => { if(!hasMs(t)) return t.est; const e=msOf(t).filter(m=>m.est!=null); return e.length ? e.reduce((a,m)=>a+m.est,0) : null; };
+function prereqs(t){
+  const p = parentOf(t);
+  if(p){ const i=p.ms.indexOf(t.id); return i>0 ? [taskById(p.ms[i-1])].filter(Boolean) : prereqs(p); }
+  return (t.after||[]).map(taskById).filter(Boolean);
+}
 function openPrereqs(t){ return prereqs(t).filter(a=>!a.done); }
-function dependents(t){ return db.tasks.filter(b=>(b.after||[]).includes(t.id)); }
+function dependents(t){
+  const p = parentOf(t);
+  if(p){ const i=p.ms.indexOf(t.id); return i<p.ms.length-1 ? [taskById(p.ms[i+1])].filter(Boolean) : dependents(p); }
+  return db.tasks.filter(b=>(b.after||[]).includes(t.id));
+}
 function dependsOn(b, a){   // b 直接或間接要等 a 做完
   const seen=new Set(), st=[b];
   while(st.length){ for(const p of prereqs(st.pop())){ if(p.id===a.id) return true; if(!seen.has(p.id)){ seen.add(p.id); st.push(p); } } }
@@ -817,12 +874,14 @@ function dependsOn(b, a){   // b 直接或間接要等 a 做完
 }
 // 最早可以開始的格子（事件結束後／自訂時間），和原因
 function startOf(t){
+  const p = parentOf(t); if(p) return startOf(p);
   let at=-Infinity, why='';
   if(t.afterAt){ const j=idx(t.afterAt.date, t.afterAt.slot); if(j>at){ at=j; why='要等到 '+label(t.afterAt.date)+' '+SLOTS[t.afterAt.slot]; } }
   for(const a of t.afterEvs||[]){ const ev=evById(a.id); if(!ev) continue; const j=idx(a.date, ev.slot)+evLen(ev); if(j>at){ at=j; why='要等「'+ev.name+'」（'+label(a.date)+'）結束'; } }
   return {at, why};
 }
 function workLeft(t){   // 還需要多少（不管 deadline）
+  if(hasMs(t)){ const ms=msOf(t).filter(m=>!m.done); return ms.some(m=>m.est!=null) ? ms.reduce((a,m)=>a+(workLeft(m)||0),0) : null; }
   if(t.est==null) return null;
   const now=nowIdx(); let past=0;
   for(const k in db.assign){ if(!cellTasks(k).includes(t.id)) continue; const [d,s]=k.split('|'); if(idx(d,+s)<now) past+=shareOf(k); }
@@ -856,7 +915,10 @@ function effDl(t, stack){   // {end, by}：by = 讓它提早的那個後續任�
 const EPS = 1e-9;
 function fmtN(x){ return x==null ? '' : String(Math.round(x*100)/100); }
 function cellTasks(key){ const a=db.assign[key]; return Array.isArray(a) ? a : (a==null ? [] : [a]); }
-function addTask(key,id){ const a=cellTasks(key); if(!a.includes(id)) db.assign[key]=[...a,id]; }
+function addTask(key,id){
+  const t=taskById(id); if(t && hasMs(t)){ const m=curMs(t); if(m) id=m.id; }   // 有 milestone 的任務：排的是現在要做的那個 milestone
+  const a=cellTasks(key); if(!a.includes(id)) db.assign[key]=[...a,id];
+}
 // 任務完成：之後的格子清掉（現在這格和過去的留著，算已花的時間）；自動排程的建議也拿掉
 function clearFutureOf(id){
   const now=nowIdx();
@@ -869,22 +931,32 @@ function slotCap(date,slot){ return Math.max(0, 1 - eventsAt(date,slot).reduce((
 function shareOf(key){ const n=cellTasks(key).length; if(!n) return 0; const [d,s]=key.split('|'); return slotCap(d,+s)/n; }
 // 任務 t 在第 i 格還能用多少：已經排它 → 它的份；空格 → 事件剩下的；被別的任務佔了 → 0
 function freeFor(t,i){
-  const date=dateOfDay(Math.floor(i/4)), slot=i%4, key=date+'|'+slot, ts=cellTasks(key);
-  if(ts.includes(t.id)) return shareOf(key);
+  const date=dateOfDay(Math.floor(i/4)), slot=i%4, key=date+'|'+slot, ts=cellTasks(key), ids=idsOf(t);
+  const mine=ts.filter(id=>ids.includes(id)).length;
+  if(mine) return shareOf(key)*mine;
   return ts.length ? 0 : slotCap(date,slot);
 }
 
 function stats(t){
   // 已花 = 建立時填的 + 時間表上已經過去的格子；已排 = 時間表上還沒到的格子
-  const now = nowIdx();
+  // 有 milestone 的任務：把 milestone 加總
+  const now = nowIdx(), ids = idsOf(t);
   let past = 0, scheduled = 0;
   for(const k in db.assign){
-    if(!cellTasks(k).includes(t.id)) continue;
-    const [d,s]=k.split('|'), sh=shareOf(k);          // 同一格有幾個任務就平分；事件先扣掉它的份
+    const n = cellTasks(k).filter(id=>ids.includes(id)).length; if(!n) continue;
+    const [d,s]=k.split('|'), sh=shareOf(k)*n;          // 同一格有幾個任務就平分；事件先扣掉它的份
     if(idx(d,+s)<now) past+=sh; else scheduled+=sh;
   }
-  const spent = t.spent + past;
-  const remaining = t.est!=null ? Math.max(0, t.est - spent) : null;
+  let spent, remaining, msBad = false;
+  if(hasMs(t)){
+    const ms = msOf(t), sts = ms.map(stats);
+    spent = t.spent + past + ms.reduce((a,m)=>a+m.spent,0);
+    remaining = ms.some(m=>m.est!=null) ? ms.reduce((a,m,k)=>a+(m.done ? 0 : sts[k].remaining||0),0) : null;
+    msBad = sts.some(s=>s.bad);
+  } else {
+    spent = t.spent + past;
+    remaining = t.est!=null ? Math.max(0, t.est - spent) : null;
+  }
   const r = {spent, past, remaining, total:null, free:null, scheduled, overdue:false, bad:false};
   const end = dlEnd(t);
   if(end==null) return r;
@@ -892,7 +964,7 @@ function stats(t){
   r.free = 0;
   for(let i=Math.max(now, startOf(t).at);i<end;i++) r.free += freeFor(t,i);   // 開始時間之前的不算
   r.overdue = end<=now;
-  r.bad = !t.done && remaining!=null && remaining>EPS && r.free<remaining-EPS;
+  r.bad = !t.done && (msBad || (remaining!=null && remaining>EPS && r.free<remaining-EPS));
   return r;
 }
 
@@ -968,6 +1040,8 @@ const ICONS = {
   pin:'<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   chevl:'<path d="m15 6-6 6 6 6"/>',
   chevr:'<path d="m9 6 6 6-6 6"/>',
+  chevu:'<path d="m6 15 6-6 6 6"/>',
+  diamond:'<path d="M12 3l9 9-9 9-9-9z"/>',
   select:'<path d="M5 3h2M11 3h2M17 3h2M21 5v2M21 11v2M21 17v2M3 5v2M3 11v2M3 17v2M5 21h2M11 21h2M17 21h2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   cloud:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
   cloudok:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 3.5-3.5"/>',
@@ -994,14 +1068,18 @@ const wrapEl = gridEl.parentElement;
 const PICK_ICONS = ['book','code','video','flask','doc','laptop','game','chart','people','mic','edit','bulb','coffee','ball','music','heart','star','flag','target','clock'];
 // 時間表上任務的顯示：有設圖示／文字就用，文字沒填就用名字
 function evIcon(e){ return e.ico && ICONS[e.ico] ? e.ico : (e.rep&&e.rep!=='none' ? 'repeat' : 'sign'); }
-function cellLabel(t){ return (t.ico && ICONS[t.ico] ? icon(t.ico,13) : '') + esc(t.short || t.name); }
+function cellLabel(t){
+  const p = parentOf(t);   // milestone：用父任務的圖示，沒有就用菱形
+  if(p) return icon(p.ico && ICONS[p.ico] ? p.ico : 'diamond',13) + esc(t.short || t.name);
+  return (t.ico && ICONS[t.ico] ? icon(t.ico,13) : '') + esc(t.short || t.name);
+}
 const DD = '<button class="dd" type="button" title="選擇">'+icon('caret',14)+'</button>';
 function renderGrid(){
   const byId = Object.fromEntries(db.tasks.map(t=>[t.id,t]));
   const now = nowIdx(), today = todayStr();
   // 每一格是哪些（還沒完成的）任務的 deadline
   const dlMap = {};
-  for(const t of db.tasks){ if(t.done) continue; const d=dlOf(t); if(d) (dlMap[idx(d.date,d.slot)] ||= []).push(t); }
+  for(const t of db.tasks){ if(t.done || t.parent!=null) continue; const d=dlOf(t); if(d) (dlMap[idx(d.date,d.slot)] ||= []).push(t); }
   const dlFlag = i=>{ const l=dlMap[i]; if(!l) return '';
     l.sort((a,b)=>a.level-b.level);
     return '<span class="dlf" data-dl="'+l.map(t=>t.id).join(',')+'" style="color:var('+LEVEL_COLORS[l[0].level]+')" title="Deadline：'+esc(l.map(t=>t.name).join('、'))+(l.length>1?'（點一下換下一個）':'')+'">'+icon('flag',12)+(l.length>1?'<b>'+l.length+'</b>':'')+'</span>'; };
@@ -1011,11 +1089,11 @@ function renderGrid(){
     if(t.done) continue; const open=openPrereqs(t), so=startOf(t); if(!open.length && so.at<=now) continue;
     let at = so.at;
     for(const a of open){
-      const st=stats(a); let last=-1;
-      for(const k in db.assign) if(cellTasks(k).includes(a.id)){ const [d,s]=k.split('|'); last=Math.max(last, idx(d,+s)); }
+      const st=stats(a), ids=idsOf(a); let last=-1;
+      for(const k in db.assign) if(cellTasks(k).some(id=>ids.includes(id))){ const [d,s]=k.split('|'); last=Math.max(last, idx(d,+s)); }
       at = Math.max(at, st.remaining!=null && st.remaining-st.scheduled>EPS ? Infinity : last+1);
     }
-    readyAt[t.id] = {at, msg:[so.at>now?so.why:'', open.length?'要先做完「'+open.map(a=>a.name).join('、')+'」':''].filter(Boolean).join('；')};
+    readyAt[t.id] = {at, msg:[so.at>now?so.why:'', open.length?'要先做完「'+open.map(tn).join('、')+'」':''].filter(Boolean).join('；')};
   }
   let h = '<colgroup><col class="c-date">'+SLOTS.map(()=>'<col>').join('')+'</colgroup><thead><tr><th></th>'+SLOTS.map((s,i)=>'<th title="'+s+'">'+icon(SLOT_ICONS[i],17)+'</th>').join('')+'</tr></thead><tbody>';
   for(let d=0; d<rangeDays; d++){
@@ -1034,7 +1112,7 @@ function renderGrid(){
       };
       const pt = !ts.length && plan && plan[key] && !byId[plan[key]]?.done ? byId[plan[key]] : null;
       if(evs.length || ts.length>1){
-        const tline = (x,ghost)=>'<div'+(ghost?'':' draggable="true" data-drag="'+x.id+'"')+' class="tkl'+(ghost?' planl':warnOf(x)?' late':'')+'" data-nav="t'+x.id+'" style="box-shadow:inset 3px 0 0 var('+LEVEL_COLORS[x.level]+')" title="'+(ghost?'建議：'+esc(x.name):esc(warnOf(x)||x.name))+'">'+cellLabel(x)+'</div>';
+        const tline = (x,ghost)=>'<div'+(ghost?'':' draggable="true" data-drag="'+x.id+'"')+' class="tkl'+(ghost?' planl':warnOf(x)?' late':'')+'" data-nav="t'+x.id+'" style="box-shadow:inset 3px 0 0 var('+LEVEL_COLORS[x.level]+')" title="'+(ghost?'建議：'+esc(tn(x)):esc(warnOf(x)||tn(x)))+'">'+cellLabel(x)+'</div>';
         h += '<td class="cell multi'+(evs.length?' ev':'')+cls+'" data-key="'+key+'">'
           + evs.map(e=>{ const st0=occStart(e,i), L=evLen(e);
             return '<div class="evl'+(L>1&&st0!==i?' cont':'')+(occDone(e,st0)?' done':'')+'" draggable="true" data-evdrag="'+e.id+'" data-nav="e'+e.id+'" title="'+esc(e.name+(L>1?'：'+idxText(st0)+' → '+idxText(st0+L-1):'')+(repText(e)?'（'+repText(e)+'）':'')+((e.cost??1)!==1?'，佔 '+fmtN(e.cost):''))+'">'+icon(evIcon(e),13)+esc(e.short||e.name)+'</div>'; }).join('')
@@ -1045,12 +1123,12 @@ function renderGrid(){
       const t = ts[0];
       const warn = t ? warnOf(t) : '', late = !!warn;
       if(pt){
-        h += '<td class="cell plan'+cls+'" data-key="'+key+'" data-nav="t'+pt.id+'" style="box-shadow:inset 4px 0 0 var('+LEVEL_COLORS[pt.level]+')" title="建議：'+esc(pt.name)+'">'+cellLabel(pt)+dlFlag(i)+DD+'</td>';
+        h += '<td class="cell plan'+cls+'" data-key="'+key+'" data-nav="t'+pt.id+'" style="box-shadow:inset 4px 0 0 var('+LEVEL_COLORS[pt.level]+')" title="建議：'+esc(tn(pt))+'">'+cellLabel(pt)+dlFlag(i)+DD+'</td>';
         continue;
       }
       const bar = t ? ' style="box-shadow:inset 4px 0 0 var('+LEVEL_COLORS[t.level]+')"' : '';
       h += '<td class="cell'+cls+(late?' late':'')+'" data-key="'+key+'"'+(t?' data-nav="t'+t.id+'" draggable="true" data-drag="'+t.id+'"':'')+bar
-        + (late?' title="'+esc(warn)+'"':t?' title="'+esc(t.name)+'"':'')+'>'+(t?cellLabel(t):'')+dlFlag(i)+DD+'</td>';
+        + (late?' title="'+esc(warn)+'"':t?' title="'+esc(tn(t))+'"':'')+'>'+(t?cellLabel(t):'')+dlFlag(i)+DD+'</td>';
     }
     h += '</tr>';
   }
@@ -1204,14 +1282,14 @@ function cellMenu(key, td){
   const evs = eventsAt(date,slot);
   const ids = cellTasks(key);
   const inCell = ids.map(id=>db.tasks.find(t=>t.id===id)).filter(Boolean);
-  const addable = sortTasks(db.tasks.filter(t=>!t.done && !ids.includes(t.id)));
+  const addable = sortTasks(db.tasks.filter(t=>!t.done && !hasMs(t) && !ids.includes(t.id)));
   let html = '<option value="">—</option>'
-    + (inCell.length || evs.length ? '<optgroup label="查看">' + inCell.map(o=>'<option value="go:t'+o.id+'">→ '+esc(o.name)+'</option>').join('')
+    + (inCell.length || evs.length ? '<optgroup label="查看">' + inCell.map(o=>'<option value="go:t'+o.id+'">→ '+esc(tn(o))+'</option>').join('')
         + evs.map(ev=>'<option value="go:e'+ev.id+'">→ '+esc(ev.name)+'</option>').join('') + '</optgroup>' : '')
-    + (inCell.length ? '<optgroup label="這格的任務">' + inCell.map(o=>'<option value="rm:'+o.id+'">✕ 移除：'+esc(o.name)+'</option>').join('')
+    + (inCell.length ? '<optgroup label="這格的任務">' + inCell.map(o=>'<option value="rm:'+o.id+'">✕ 移除：'+esc(tn(o))+'</option>').join('')
         + (inCell.length>1 ? '<option value="clear">✕ 清空任務</option>' : '') + '</optgroup>' : '')
     + '<optgroup label="'+(inCell.length?'再加入任務':'排任務')+'">'
-    + addable.map(o=>'<option value="add:'+o.id+'">'+LEVELS[o.level]+'｜'+esc(o.name)+'</option>').join('')
+    + addable.map(o=>'<option value="add:'+o.id+'">'+LEVELS[o.level]+'｜'+esc(tn(o))+'</option>').join('')
     + '</optgroup>'
     + evs.map(ev=>{
         const rep = ev.rep && ev.rep!=='none';
@@ -1302,7 +1380,7 @@ gridEl.addEventListener('drop', e=>{
     sel = new Set(m.map(x=>x.dst+'|'+x.id)); cur=shiftKey(cur, g.from, td.dataset.key); anchor=shiftKey(anchor, g.from, td.dataset.key);
     const late = [...new Set(m.filter(x=>{ const t=taskById(x.id), e2=t&&dlEnd(t), [d,s]=x.dst.split('|'); return e2!=null && idx(d,+s)>=e2; }).map(x=>x.id))];
     save(); render();
-    if(late.length) toast(icon('warn',15)+' '+late.map(id=>'「'+esc(taskById(id).name)+'」').join('')+' 排在 deadline 之後');
+    if(late.length) toast(icon('warn',15)+' '+late.map(id=>'「'+esc(tn(taskById(id)))+'」').join('')+' 排在 deadline 之後');
     return;
   }
   let warn = '';
@@ -1310,7 +1388,7 @@ gridEl.addEventListener('drop', e=>{
     const t=db.tasks.find(x=>x.id===g.id); if(!t) return;
     if(g.from) removeTask(g.from, g.id);
     addTask(td.dataset.key, g.id);
-    if(dlEnd(t)!=null && idx(date,slot)>=dlEnd(t)) warn='排在「'+esc(t.name)+'」的 deadline 之後';
+    if(dlEnd(t)!=null && idx(date,slot)>=dlEnd(t)) warn='排在「'+esc(tn(t))+'」的 deadline 之後';
   } else if(g.kind==='fav'){
     const f=db.favs[g.id]; if(!f) return;
     db.events.push({id:db.nextEv++, skip:[], name:f.name, date, slot, len:f.len||1, rep:'none', until:null, cost:f.cost??1, ico:f.ico||null, short:f.short||null});
@@ -1372,7 +1450,8 @@ function scrollToToday(){
 
 /* ===== 畫面：任務 ===== */
 function sortTasks(arr){
-  return arr.sort((a,b)=> a.level-b.level || (a.order??1e9)-(b.order??1e9) || a.id-b.id);
+  const ord = t=>{ const p=parentOf(t); return p ? (p.order??1e9)+(p.ms.indexOf(t.id)+1)/1000 : (t.order??1e9); };   // milestone 排在父任務後面
+  return arr.sort((a,b)=> a.level-b.level || ord(a)-ord(b) || a.id-b.id);
 }
 // 舊資料沒有手動順序：照原本的排法（deadline 先到的在前）補上
 function ensureOrder(){
@@ -1395,7 +1474,7 @@ function renderBlocks(){
   $('blkEvs').innerHTML = '<span class="favlbl" title="最愛事件：拖到時間表（在事件分頁按愛心加入）">'+icon('heart',13)+'</span>'
     + db.favs.map((f,i)=>'<span class="chip bfav" draggable="true" data-bfav="'+i+'" title="'+esc(f.name)+'">'+icon(f.ico&&ICONS[f.ico]?f.ico:'sign',13)+esc(f.short||f.name)+'</span>').join('');
   let h='';
-  for(const t of sortTasks(db.tasks.filter(t=>!t.done))){
+  for(const t of sortTasks(db.tasks.filter(t=>!t.done && !hasMs(t)))){
     const st=stats(t), col='var('+LEVEL_COLORS[t.level]+')', d=dlOf(t);
     const need = st.remaining==null ? null : st.remaining - st.scheduled;
     if(need!=null && need<=EPS) continue;
@@ -1406,8 +1485,8 @@ function renderBlocks(){
       tiles+='<span class="blk" draggable="true" data-blk="'+t.id+'" style="background:linear-gradient(to right,'+col+' '+pc+'%,transparent '+pc+'%);border-color:'+col+'"></span>';
     }
     const dev = t.dlEv && evById(t.dlEv);
-    h += '<div class="brow'+(st.bad?' bad':'')+'"><span class="bname" data-nav="t'+t.id+'" style="box-shadow:inset 3px 0 0 '+col+'" title="'+esc(t.name)
-      + (need!=null?' · 還沒排 '+fmtN(need):'')+(st.bad?' · 時間不夠':'')+'">'+cellLabel(t)+'</span>'
+    h += '<div class="brow'+(st.bad?' bad':'')+'"><span class="bname" data-nav="t'+t.id+'" style="box-shadow:inset 3px 0 0 '+col+'" title="'+esc(tn(t))
+      + (need!=null?' · 還沒排 '+fmtN(need):'')+(st.bad?' · 時間不夠':'')+'">'+(t.parent!=null ? cellLabel(parentOf(t))+' › '+esc(t.short||t.name) : cellLabel(t))+'</span>'
       + (d ? '<span class="bdl'+(st.overdue?' over':'')+'" data-cell="'+d.date+'|'+d.slot+'" title="Deadline'+(dev?'：'+esc(dev.name):'')+'（點一下跳到時間表）">'+icon(dev?'sign':'flag',12)+label(d.date)+' '+SLOTS[d.slot]+'</span>'
            : '<span class="bdl none" title="沒有 deadline">—</span>')
       + '<span class="blks">'+tiles+'</span></div>';
@@ -1432,27 +1511,88 @@ $('events').addEventListener('dragstart', e=>{
 // 卡片上的前置任務資訊：🔒 要先做的、→ 做完才能做的、倒推出來要做完的時間
 function depMeta(t){
   if(t.done) return '';
-  const names = l=>l.map(x=>'<b data-goto="t'+x.id+'">'+esc(x.short||x.name)+'</b>').join('<small>、</small>');
+  const names = l=>l.map(x=>'<b data-goto="t'+x.id+'">'+esc(x.parent!=null?tn(x):x.short||x.name)+'</b>').join('<small>、</small>');
   let h = '';
   const open = openPrereqs(t);
   const so = startOf(t);
   if(so.at>nowIdx()){ const d=dateOfDay(Math.floor(so.at/4)), sl=so.at%4;
     h += '<span class="mi dlj" data-cell="'+d+'|'+sl+'" title="'+esc(so.why)+'才能做（點一下跳到時間表）">'+icon('lock')+'<b>'+label(d)+' '+SLOTS[sl]+'</b><small>起</small></span>'; }
-  if(open.length) h += '<span class="mi dep" title="要先完成：'+esc(open.map(x=>x.name).join('、'))+'（點名字看那個任務）">'+icon('lock')+names(open)+'</span>';
+  if(open.length) h += '<span class="mi dep" title="要先完成：'+esc(open.map(tn).join('、'))+'（點名字看那個任務）">'+icon('lock')+names(open)+'</span>';
   const e = effDl(t), own = ownEnd(t);
   if(e.by && (own==null || e.end<own)){
     const d=dateOfDay(Math.floor(e.end/4)), sl=e.end%4;
     h += '<span class="mi dlj'+(e.end<=nowIdx()?' alert':'')+'" data-cell="'+d+'|'+sl+'" title="要在這之前做完，「'+esc(e.by.name)+'」才來得及（點一下跳到時間表）">'+icon('link')+'<b>'+label(d)+' '+SLOTS[sl]+'</b></span>';
   }
   const next = dependents(t).filter(b=>!b.done);
-  if(next.length) h += '<span class="mi dep" title="做完這個才能做：'+esc(next.map(x=>x.name).join('、'))+'（點名字看那個任務）">'+icon('toend')+names(next)+'</span>';
+  if(next.length) h += '<span class="mi dep" title="做完這個才能做：'+esc(next.map(tn).join('、'))+'（點名字看那個任務）">'+icon('toend')+names(next)+'</span>';
   return h;
 }
+/* ===== Milestone：卡片裡的依序步驟 ===== */
+let msEdit = new Set();   // 正在編輯 milestone 的任務 id
+function msHtml(p, ms, open, allStats){
+  const cur = curMs(p);
+  let h = '<div class="mss">';
+  ms.forEach((m,k)=>{
+    const prev = ms[k-1], next = ms[k+1];
+    if(open){
+      h += '<div class="ms" id="t'+m.id+'" draggable="true" data-ms="'+m.id+'" title="拖曳：換順序，或拖到時間表"><span class="msk grip">'+icon('grip',12)+'</span>'
+        + '<input class="msname" data-mf="name" data-id="'+m.id+'" value="'+esc(m.name)+'" title="名字">'
+        + '<input class="msest" type="number" min="0" step="any" data-mf="est" data-id="'+m.id+'" value="'+(m.est??'')+'" placeholder="—" title="預估幾個區塊">'
+        + '<button class="ib" data-act="msup" data-id="'+m.id+'" title="往前移"'+(k && prev.done===m.done?'':' disabled')+'>'+icon('chevu')+'</button>'
+        + '<button class="ib" data-act="msdel" data-id="'+m.id+'" title="刪除這個 milestone">'+icon('trash')+'</button></div>';
+      return;
+    }
+    const st = allStats.get(m) || stats(m);
+    const lock = !m.done && prev && !prev.done;
+    const canToggle = m.done ? !(next && next.done) : !lock;
+    const tip = m.done ? (canToggle ? '取消完成' : '後面的 milestone 已完成，要先取消那個') : lock ? '要先完成「'+prev.name+'」' : '完成';
+    h += '<div class="ms'+(m.done?' done':'')+(m===cur?' cur':'')+(lock?' lock':'')+'" id="t'+m.id+'" draggable="true" data-ms="'+m.id+'" title="'+esc(tn(m))+'（拖曳：換順序，或拖到時間表）">'
+      + '<input type="checkbox" data-act="msdone" data-id="'+m.id+'"'+(m.done?' checked':'')+(canToggle?'':' disabled')+' title="'+esc(tip)+'">'
+      + '<span class="msn">'+esc(m.name)+'</span>'
+      + (lock ? '<span class="mi" title="'+esc(tip)+'">'+icon('lock',13)+'</span>' : '')
+      + (m.done ? '' : m.est!=null ? metaItem('pin', fmtN(st.scheduled)+'<small>/'+fmtN(st.remaining)+'</small>', '已排進時間表 / 還需', false, st.remaining>EPS && st.scheduled<st.remaining-EPS)
+                 : st.scheduled>EPS ? metaItem('pin', fmtN(st.scheduled), '已排進時間表') : '')
+      + (!m.done && st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 個區塊">−'+fmtN(st.remaining-st.free)+'</span>' : '')
+      + '</div>';
+  });
+  if(open) h += '<div class="ms add"><span class="msk">'+icon('plus',12)+'</span><input data-msadd="'+p.id+'" placeholder="新 milestone ⏎" title="打名字按 Enter，加在最後面"></div>';
+  return h+'</div>';
+}
+function addMs(p, name){
+  const m = {id:db.nextId++, parent:p.id, name, done:false, order:0, spent:0, est:null, groups:[...p.groups], level:p.level,
+    dl:null, dlEv:null, ico:null, short:null, after:[], afterEvs:[], afterAt:null, hide:!!p.hide};
+  db.tasks.push(m);
+  if(!hasMs(p)) for(const k in db.assign) if(cellTasks(k).includes(p.id)) db.assign[k] = cellTasks(k).map(x=>x===p.id ? m.id : x);   // 第一個 milestone：原本排給這個任務的格子交給它
+  (p.ms ||= []).push(m.id);
+  return m;
+}
+function delMs(m){
+  const p = parentOf(m); if(p){ p.ms = p.ms.filter(x=>x!==m.id); if(!p.ms.length) delete p.ms; }
+  db.tasks = db.tasks.filter(x=>x!==m);
+  for(const k in db.assign) removeTask(k, m.id);
+  for(const x of db.tasks) x.after = (x.after||[]).filter(id=>id!==m.id);
+}
+$('tasks').addEventListener('change', e=>{   // 編輯 milestone 的名字／預估（不整個重畫，才不會打斷 Tab 到下一格）
+  const f=e.target.dataset.mf; if(!f) return;
+  const m=taskById(+e.target.dataset.id); if(!m) return;
+  if(f==='name'){ const v=e.target.value.trim(); if(!v){ e.target.value=m.name; return; } m.name=v; }
+  else m.est = e.target.value==='' ? null : Math.max(0, parseFloat(e.target.value)||0);
+  save(); renderGrid(); renderBlocks();
+});
+$('tasks').addEventListener('keydown', e=>{
+  const pid=e.target.dataset?.msadd; if(pid==null) return;
+  if(e.key==='Escape'){ e.stopPropagation(); msEdit.delete(+pid); render(); return; }   // Esc = 編輯完
+  if(e.key!=='Enter') return;
+  e.preventDefault();
+  const p=taskById(+pid), v=e.target.value.trim(); if(!p || !v) return;
+  addMs(p, v); save(); render();
+  $('tasks').querySelector('[data-msadd="'+pid+'"]')?.focus();
+});
 function renderTasks(){
   const groups = allGroups();
   const hasUngrouped = db.tasks.some(t=>!t.groups.length && (showDone||!t.done));
   if(groupFilter && (groupFilter===NO_GROUP ? !hasUngrouped : !groups.includes(groupFilter))) groupFilter=null;
-  const list = sortTasks(db.tasks.filter(t=>(showDone||!t.done) && (showHidden||!t.hide) && inGroup(t)));
+  const list = sortTasks(db.tasks.filter(t=>t.parent==null && (showDone||!t.done) && (showHidden||!t.hide) && inGroup(t)));
   const lvls = [...new Set(list.map(t=>t.level))];
   $('prioChips').innerHTML = lvls.map(l=>'<span class="chip lv" data-lv="'+l+'" style="color:var('+LEVEL_COLORS[l]+');border-color:var('+LEVEL_COLORS[l]+')">'+LEVELS[l]+'</span>').join('');
   $('groupChips').innerHTML = groups.length ? '<span class="chip'+(groupFilter?'':' on')+'" data-g="" title="全部">'+icon('layers',13)+'</span>'
@@ -1464,13 +1604,16 @@ function renderTasks(){
   for(const t of list){
     const st = allStats.get(t);
     if(t.level!==lastLvl){ for(let l=lastLvl+1;l<t.level;l++) h+=head(l,true); lastLvl=t.level; h+=head(t.level); }
+    const ms = msOf(t), msOpen = msEdit.has(t.id);
     h += '<div id="t'+t.id+'" draggable="true" class="task'+(t.done?' done':'')+(st.bad?' bad':'')+(!t.done&&(openPrereqs(t).length||startOf(t).at>nowIdx())?' blocked':'')+(t.hide?' hid':'')+'" style="border-left-color:var('+LEVEL_COLORS[t.level]+')">'
-      + '<div class="top"><input type="checkbox" data-act="done" data-id="'+t.id+'"'+(t.done?' checked':'')+' title="完成">'
+      + '<div class="top"><input type="checkbox" data-act="done" data-id="'+t.id+'"'+(t.done?' checked':'')
+      + (ms.length ? (t.done ? ' title="取消完成（最後一個 milestone 也會取消）"' : ' disabled title="milestone 全部完成才算完成"') : ' title="完成"')+'>'
       + '<span class="name">'+(t.ico&&ICONS[t.ico]?icon(t.ico,15)+' ':'')+esc(t.name)+'</span>'
       + '<span class="groups">'+t.groups.map(g=>'<span class="g">'+esc(g)+'</span>').join('')+'</span>'
       + '<span class="btns">'
-      + '<span class="qk" title="已花 −／+">'+icon('clock',13)+'<button class="ib sm" data-act="sdec" data-id="'+t.id+'">−</button><button class="ib sm" data-act="sinc" data-id="'+t.id+'">+</button></span>'
-      + '<span class="qk" title="預估 −／+">'+icon('hourglass',13)+'<button class="ib sm" data-act="edec" data-id="'+t.id+'">−</button><button class="ib sm" data-act="einc" data-id="'+t.id+'">+</button></span>'
+      + (ms.length ? '' : '<span class="qk" title="已花 −／+">'+icon('clock',13)+'<button class="ib sm" data-act="sdec" data-id="'+t.id+'">−</button><button class="ib sm" data-act="sinc" data-id="'+t.id+'">+</button></span>'
+      + '<span class="qk" title="預估 −／+">'+icon('hourglass',13)+'<button class="ib sm" data-act="edec" data-id="'+t.id+'">−</button><button class="ib sm" data-act="einc" data-id="'+t.id+'">+</button></span>')
+      + '<button class="ib'+(msOpen?' on':'')+'" data-act="ms" data-id="'+t.id+'" title="'+(msOpen?'編輯完 milestone':'Milestone：依序完成，不能跳過（可以排進時間表）')+'">'+icon('diamond')+'</button>'
       + '<button class="ib" data-act="hide" data-id="'+t.id+'" title="'+(t.hide?'取消隱藏':'在這裡隱藏（時間表還是看得到）')+'">'+icon(t.hide?'eye':'eyeoff')+'</button>'
       + '<button class="ib" data-act="edit" data-id="'+t.id+'" title="編輯">'+icon('edit')+'</button>'
       + '<button class="ib" data-act="del" data-id="'+t.id+'" title="刪除">'+icon('trash')+'</button></span></div>'
@@ -1478,19 +1621,20 @@ function renderTasks(){
       + (dlOf(t) ? metaItem(t.dlEv&&evById(t.dlEv)?'sign':'flag', dlHtml(t), (t.dlEv&&evById(t.dlEv)?'Deadline（事件）':'Deadline')+'（點一下跳到時間表）', !t.done&&st.overdue).replace('<span class="mi', '<span data-cell="'+dlOf(t).date+'|'+dlOf(t).slot+'" class="mi dlj')
                  : metaItem('flag', dlHtml(t), 'Deadline', false))
       + depMeta(t)
+      + (ms.length ? metaItem('diamond', ms.filter(m=>m.done).length+'<small>/'+ms.length+'</small>', 'Milestone 完成幾個') : '')
       + metaItem('clock', fmtN(st.spent), '已花 = 建立時填的 '+fmtN(t.spent)+' + 時間表上已過去的 '+fmtN(st.past))
-      + (t.est!=null ? metaItem('hourglass', fmtN(t.est), '預估總共') : '')
+      + (estOf(t)!=null ? metaItem('hourglass', fmtN(estOf(t)), hasMs(t)?'預估總共（milestone 加總）':'預估總共') : '')
       + (st.total!=null ? metaItem('calendar', fmtN(st.free)+'<small>/'+st.total+'</small>', '到 deadline 可安排 / 剩下的區塊', st.bad) : '')
       + metaItem('pin', fmtN(st.scheduled)+(st.remaining>EPS?'<small>/'+fmtN(st.remaining)+'</small>':''), '已排進時間表 / 還需', false, !t.done && st.remaining>EPS && st.scheduled<st.remaining-EPS)
       + (t.done ? '' : st.overdue && (st.remaining==null||st.remaining>EPS) ? '<span class="tag" title="過期">'+icon('flag',12)+'</span>'
          : st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 個區塊">−'+fmtN(st.remaining-st.free)+'</span>' : '')
-      + '</div></div>';
+      + '</div>' + (ms.length || msOpen ? msHtml(t, ms, msOpen, allStats) : '') + '</div>';
   }
   for(let l=lastLvl+1;l<LEVELS.length;l++) h+=head(l,true);
   $('tasks').innerHTML = h;
 
   // 全部任務（不受分組篩選影響）的檢查結果
-  const allBad = db.tasks.filter(t=>allStats.get(t).bad);
+  const allBad = db.tasks.filter(t=>t.parent==null && allStats.get(t).bad);
   $('alerts').className = allBad.length?'show':'';
   $('alerts').innerHTML = allBad.length ? icon('warn',16)+allBad.map(t=>{const s=allStats.get(t);return '<span class="it" title="還需 '+fmtN(s.remaining)+'，可安排 '+fmtN(s.free)+'"><b>'+esc(t.name)+'</b> −'+fmtN(s.remaining-s.free)+'</span>';}).join('') : '';
 }
@@ -1507,7 +1651,7 @@ $('showDone').onclick = ()=>{ showDone=!showDone; $('showDone').classList.toggle
 /* 隱藏：只在右邊的清單藏起來，時間表照樣顯示 */
 let showHidden = false;
 function updHideBtn(){
-  const evPane = !$('paneEvents').hidden, n = (evPane ? db.events : db.tasks).filter(x=>x.hide).length;
+  const evPane = !$('paneEvents').hidden, n = (evPane ? db.events : db.tasks.filter(t=>t.parent==null)).filter(x=>x.hide).length;
   const b=$('showHidden'); b.hidden = !$('paneBlocks').hidden; b.classList.toggle('on', showHidden);
   setBtn(b, showHidden?'eye':'eyeoff', (showHidden?'收起隱藏的':'顯示隱藏的')+'（'+n+' 個，時間表上一直都看得到）');
   if(n) b.insertAdjacentHTML('beforeend', '<span class="mcnt">'+n+'</span>');
@@ -1519,7 +1663,8 @@ let lastJump = null;
 const QUICK_STEP = 0.25;   // 卡片上 −／+ 一次改多少
 function jumpToSchedule(id){
   const now = nowIdx();
-  const list = Object.keys(db.assign).filter(k=>cellTasks(k).includes(id))
+  const t0 = taskById(id), ids = t0 ? idsOf(t0) : [id];
+  const list = Object.keys(db.assign).filter(k=>cellTasks(k).some(x=>ids.includes(x)))
     .map(k=>{ const [d,s]=k.split('|'); return idx(d,+s); }).filter(i=>i>=now).sort((a,b)=>a-b);
   if(!list.length) return;
   let i = list[0];
@@ -1545,13 +1690,39 @@ $('tasks').addEventListener('click', e=>{
   const dc=e.target.closest('[data-cell]'); if(dc){ const [d,sl]=dc.dataset.cell.split('|'); showCell(d,+sl); return; }   // 點 deadline → 時間表跳到那一格
   const b=e.target.closest('[data-act]');
   if(!b){
-    const card=e.target.closest('.task');
+    const card=e.target.closest('.ms[id],.task');
     if(card && !e.target.closest('button,input,select')) jumpToSchedule(+card.id.slice(1));
     return;
   }
   const t=db.tasks.find(x=>x.id===+b.dataset.id); if(!t) return;
   switch(b.dataset.act){
-    case 'done': t.done=b.checked; if(t.done) clearFutureOf(t.id); break;
+    case 'done':
+      if(hasMs(t)){   // 有 milestone：全部完成才會自動打勾；取消 = 取消最後一個 milestone
+        if(b.checked){ b.checked=false; return; }
+        const last=msOf(t).at(-1); if(last) last.done=false;
+        break;
+      }
+      t.done=b.checked; if(t.done) clearFutureOf(t.id); break;
+    case 'msdone': {   // 依序：前一個沒完成不能勾；後一個已完成不能取消
+      const p=parentOf(t); if(!p) return;
+      const i=p.ms.indexOf(t.id), prev=taskById(p.ms[i-1]), next=taskById(p.ms[i+1]);
+      if(b.checked && prev && !prev.done){ b.checked=false; toast(icon('lock',15)+' 要先完成「'+esc(prev.name)+'」'); return; }
+      if(!b.checked && next && next.done){ b.checked=true; return; }
+      t.done=b.checked;
+      if(t.done){ clearFutureOf(t.id); if(next) toast(icon('diamond',15)+' 下一個：<b>'+esc(next.name)+'</b>'); else toast(icon('checkc',15)+' 「'+esc(p.name)+'」全部完成'); }
+      break; }
+    case 'ms':
+      if(msEdit.has(t.id)) msEdit.delete(t.id); else msEdit.add(t.id);
+      render();
+      if(msEdit.has(t.id) && !hasMs(t)) $('tasks').querySelector('[data-msadd="'+t.id+'"]')?.focus();
+      return;
+    case 'msup': {
+      const p=parentOf(t); if(!p) return; const i=p.ms.indexOf(t.id); if(i<1 || taskById(p.ms[i-1]).done!==t.done) return;   // 不能讓已完成的排到沒完成的後面
+      [p.ms[i-1], p.ms[i]] = [p.ms[i], p.ms[i-1]];
+      break; }
+    case 'msdel':
+      if(!confirm('刪除 milestone「'+t.name+'」？時間表上的格子也會清掉。')) return;
+      delMs(t); break;
     case 'sinc': t.spent += QUICK_STEP; break;
     case 'sdec': t.spent = Math.max(t.spent - QUICK_STEP, -stats(t).past); break;   // 總已花不會小於 0
     case 'einc': t.est = (t.est??0) + QUICK_STEP; break;
@@ -1559,7 +1730,9 @@ $('tasks').addEventListener('click', e=>{
     case 'edit': fillForm(t); return;
     case 'hide': t.hide = !t.hide; break;
     case 'del':
-      if(!confirm('刪除「'+t.name+'」？時間表上的格子也會清掉。')) return;
+      if(!confirm('刪除「'+t.name+'」'+(hasMs(t)?'和它的 '+t.ms.length+' 個 milestone':'')+'？時間表上的格子也會清掉。')) return;
+      for(const m of msOf(t)) delMs(m);
+      msEdit.delete(t.id);
       db.tasks=db.tasks.filter(x=>x!==t);
       for(const k in db.assign) removeTask(k, t.id);
       for(const x of db.tasks) x.after = (x.after||[]).filter(id=>id!==t.id);
@@ -1652,9 +1825,42 @@ function deleteEvent(ev){
 }
 
 /* ===== 拖曳任務：改順序、拖到別的階級就改 priority ===== */
-let dragId = null;
+let dragId = null, msDrag = null;   // msDrag：正在拖的 milestone id
+/* 拖 milestone 換順序：只能放在同一個任務的 milestone 上；換完已完成的還是要全部排在沒完成的前面 */
+function msDropTarget(e){
+  const m=taskById(msDrag), r=e.target.closest('.ms[data-ms]'); if(!m || !r) return null;
+  const o=taskById(+r.dataset.ms); if(!o || o===m || o.parent!==m.parent) return null;
+  const b=r.getBoundingClientRect();
+  return {el:r, o, pos: e.clientY < b.top+b.height/2 ? 'before' : 'after'};
+}
+function msReorder(m, o, pos){
+  const p=parentOf(m), a=p.ms.filter(id=>id!==m.id);
+  a.splice(a.indexOf(o.id)+(pos==='after'?1:0), 0, m.id);
+  const done=a.map(id=>taskById(id).done);
+  if(done.some((d,i)=>d && i && !done[i-1])) return false;   // 會變成跳過
+  p.ms=a; return true;
+}
+$('tasks').addEventListener('dragover', e=>{
+  if(msDrag==null) return; const t=msDropTarget(e); clearDropMarks(); if(!t) return;
+  e.preventDefault(); e.dataTransfer.dropEffect='move'; t.el.classList.add('drop-'+t.pos);
+});
+$('tasks').addEventListener('drop', e=>{
+  if(msDrag==null) return; e.preventDefault();
+  const t=msDropTarget(e), m=taskById(msDrag); endDrag(); if(!t || !m) return;
+  if(!msReorder(m, t.o, t.pos)){ toast(icon('lock',15)+' 已完成的 milestone 要排在沒完成的前面'); return; }
+  save(); render(); $('t'+m.id)?.classList.add('flash');
+});
+// 可拖曳的卡片裡的輸入框：按下去時先關掉拖曳，才能選字；離開輸入框再打開
+function dragBack(){ $('tasks').querySelectorAll('[data-nodrag]').forEach(x=>{ x.draggable=true; delete x.dataset.nodrag; }); }
+document.addEventListener('mousedown', e=>{
+  const inp = $('tasks').contains(e.target) && e.target.matches('input:not([type=checkbox])') ? e.target : null;
+  dragBack();
+  if(!inp) return;
+  for(const x of $('tasks').querySelectorAll('[draggable="true"]')) if(x.contains(inp)){ x.draggable=false; x.dataset.nodrag=''; }
+  inp.addEventListener('blur', dragBack, {once:true});
+}, true);
 function clearDropMarks(){ document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(x=>x.classList.remove('drop-before','drop-after','drop-into')); }
-function endDrag(){ dragId=null; endGDrag(); clearDropMarks(); $('tasks').classList.remove('dragging'); document.querySelectorAll('.dragsrc').forEach(x=>x.classList.remove('dragsrc')); }
+function endDrag(){ dragId=null; msDrag=null; endGDrag(); clearDropMarks(); $('tasks').classList.remove('dragging'); document.querySelectorAll('.dragsrc').forEach(x=>x.classList.remove('dragsrc')); }
 function dropTarget(e){
   const c = e.target.closest('.task');
   if(c){ const r=c.getBoundingClientRect(); return {el:c, pos: e.clientY < r.top+r.height/2 ? 'before' : 'after'}; }
@@ -1667,7 +1873,7 @@ function applyDrop({el,pos}){
   let level, anchor=null;
   if(pos==='into' || pos==='end') level = +el.dataset.lv;
   else { anchor = db.tasks.find(x=>x.id===+el.id.slice(1)); if(!anchor || anchor===task) return; level = anchor.level; }
-  const arr = sortTasks(db.tasks.filter(x=>x.level===level && x!==task));
+  const arr = sortTasks(db.tasks.filter(x=>x.level===level && x!==task && x.parent==null));
   const i = anchor ? arr.indexOf(anchor)+(pos==='after'?1:0) : (pos==='into' ? 0 : arr.length);
   arr.splice(i, 0, task);
   task.level = level;
@@ -1676,6 +1882,9 @@ function applyDrop({el,pos}){
   const moved=$('t'+task.id); if(moved){ moved.classList.add('flash'); }
 }
 $('tasks').addEventListener('dragstart', e=>{
+  const m=e.target.closest('.ms[data-ms]');   // milestone：在同一個任務裡換順序，或拖到時間表
+  if(m){ dragId=null; msDrag=+m.dataset.ms; e.dataTransfer.effectAllowed='copyMove'; e.dataTransfer.setData('text/plain','');
+    gDrag={kind:'task', id:msDrag, from:null}; setTimeout(()=>m.classList.add('dragsrc'),0); return; }
   const c=e.target.closest('.task'); if(!c) return;
   dragId=+c.id.slice(1); e.dataTransfer.effectAllowed='copyMove'; e.dataTransfer.setData('text/plain','');
   gDrag={kind:'task', id:dragId, from:null};   // 拖到左邊時間表 = 直接排進那格
@@ -1785,12 +1994,13 @@ function fillForm(t){
   $('fDlEv').value = t.dlEv && evById(t.dlEv) ? t.dlEv : '';
   $('fDate').value=t.dl?t.dl.date:''; $('fSlot').value=t.dl?t.dl.slot:3;
   syncDlInputs();
-  $('fSpent').value=fmtN(stats(t).spent); $('fEst').value=t.est??''; formGroups=[...t.groups]; renderFormGroups(); setIco('f', t.ico||''); $('fShort').value=t.short||'';
+  $('fSpent').value=fmtN(stats(t).spent); $('fEst').value=fmtN(estOf(t));
+  $('fSpent').disabled = $('fEst').disabled = hasMs(t);   // 有 milestone：已花／預估是 milestone 加總，在卡片上改 formGroups=[...t.groups]; renderFormGroups(); setIco('f', t.ico||''); $('fShort').value=t.short||'';
   formAfter=[...(t.after||[])]; formAfterEvs=(t.afterEvs||[]).map(x=>({...x})); formAfterAt=t.afterAt?{...t.afterAt}:null; renderFormAfter();
   setBtn($('fSubmit'),'check','儲存'); $('fCancel').hidden=false; $('fName').focus();
 }
 function resetForm(){
-  $('form').reset(); $('fId').value=''; formAfter=[]; formAfterEvs=[]; formAfterAt=null; renderFormAfter();
+  $('form').reset(); $('fId').value=''; $('fSpent').disabled = $('fEst').disabled = false; formAfter=[]; formAfterEvs=[]; formAfterAt=null; renderFormAfter();
   formGroups=[]; closeNewGroup(); renderFormGroups(); setIco('f', ''); $('fIcoPop').hidden=true; $('fLevel').value=2; $('fSlot').value=3;
   fillDlEvOptions(); $('fDlEv').value=''; syncDlInputs();
   setBtn($('fSubmit'),'plus','新增'); $('fCancel').hidden=true;
@@ -1814,14 +2024,14 @@ function renderFormAfter(){
   const self = +$('fId').value, me = taskById(self);
   formAfter = formAfter.filter(id=>taskById(id));
   formAfterEvs = formAfterEvs.filter(x=>evById(x.id));
-  $('fAfterChips').innerHTML = formAfter.map((id,i)=>'<span class="g" title="這個任務做完之後">'+icon('lock',11)+esc(taskById(id).name)+'<button type="button" data-rm="t:'+i+'" title="移除">×</button></span>').join('')
+  $('fAfterChips').innerHTML = formAfter.map((id,i)=>'<span class="g" title="這個任務做完之後">'+icon('lock',11)+esc(tn(taskById(id)))+'<button type="button" data-rm="t:'+i+'" title="移除">×</button></span>').join('')
     + formAfterEvs.map((x,i)=>'<span class="g" title="這個事件結束之後">'+icon('sign',11)+esc(evById(x.id).name)+' <small>'+label(x.date)+'</small><button type="button" data-rm="e:'+i+'" title="移除">×</button></span>').join('')
     + (formAfterAt ? '<span class="g at" title="這個時間之後">'+icon('clock',11)+'<input type="date" data-atf="date" value="'+formAfterAt.date+'"><select data-atf="slot">'+SLOTS.map((x,i)=>'<option value="'+i+'"'+(i===formAfterAt.slot?' selected':'')+'>'+x+'</option>').join('')+'</select><button type="button" data-rm="at" title="移除">×</button></span>' : '');
-  const opts = sortTasks(db.tasks.filter(x=>!x.done && x.id!==self && !formAfter.includes(x.id) && !(me && dependsOn(x, me))));
+  const opts = sortTasks(db.tasks.filter(x=>!x.done && x.id!==self && x.parent!==self && !formAfter.includes(x.id) && !(me && dependsOn(x, me))));
   const evs = db.events.filter(ev=>!evEnded(ev) && !formAfterEvs.some(x=>x.id===ev.id)).map(ev=>({ev, n:nextOcc(ev)})).sort((a,b)=>idx(a.n.date,a.n.slot)-idx(b.n.date,b.n.slot));
   const any = formAfter.length || formAfterEvs.length || formAfterAt;
   $('fAfterSel').innerHTML = '<option value="">'+(any?'＋':'＋ 前置（任務／事件／時間之後才能做）')+'</option>'
-    + (opts.length ? '<optgroup label="任務做完之後">'+opts.map(x=>'<option value="t:'+x.id+'">'+LEVELS[x.level]+'｜'+esc(x.name)+'</option>').join('')+'</optgroup>' : '')
+    + (opts.length ? '<optgroup label="任務做完之後">'+opts.map(x=>'<option value="t:'+x.id+'">'+LEVELS[x.level]+'｜'+esc(tn(x))+'</option>').join('')+'</optgroup>' : '')
     + (evs.length ? '<optgroup label="事件結束之後">'+evs.map(({ev,n})=>'<option value="e:'+ev.id+'">'+esc(ev.name)+'　'+label(n.date)+' '+SLOTS[n.slot]+'</option>').join('')+'</optgroup>' : '')
     + (formAfterAt ? '' : '<optgroup label="時間"><option value="at">某個時間之後…</option></optgroup>');
 }
@@ -1886,7 +2096,7 @@ $('form').addEventListener('submit', e=>{
     afterAt: formAfterAt ? {...formAfterAt} : null,
   };
   const id=+$('fId').value;
-  if(id){ const t=db.tasks.find(t=>t.id===id); data.spent -= stats(t).past; if(t.level!==data.level) data.order=endOrder(data.level,t); Object.assign(t, data); }   // 編輯時填的是總已花，扣掉時間表上已過去的格子存成基數
+  if(id){ const t=db.tasks.find(t=>t.id===id); if(hasMs(t)){ data.spent=t.spent; data.est=t.est; } else data.spent -= stats(t).past; if(t.level!==data.level) data.order=endOrder(data.level,t); Object.assign(t, data); }   // 編輯時填的是總已花，扣掉時間表上已過去的格子存成基數
   else db.tasks.push({id:db.nextId++, done:false, order:endOrder(data.level), ...data});
   save(); resetForm(); render();
 });
@@ -2274,7 +2484,7 @@ function recommendList(){
   const now = nowIdx(), date = dateOfDay(Math.floor(now/4)), slot = now%4;
   const ck = date+'|'+slot, cur = db.tasks.find(t=>cellTasks(ck).includes(t.id) && !t.done);
   const first = cur && shareOf(ck)>EPS ? cur : null;   // 這格本來就排了就先推它
-  const c = db.tasks.filter(t=>!t.done).map(t=>({t, st:stats(t)})).filter(x=>x.st.remaining==null || x.st.remaining>0);
+  const c = db.tasks.filter(t=>!t.done && !hasMs(t) && !(t.parent!=null && openPrereqs(t).length)).map(t=>({t, st:stats(t)})).filter(x=>x.st.remaining==null || x.st.remaining>0);
   const key = x => x.st.total==null ? [2, 0]
     : x.st.remaining!=null ? [0, x.st.free - x.st.remaining]   // 餘裕越少越急
     : [1, x.st.free];
@@ -2295,7 +2505,7 @@ function toast(html){ const el=$('toast'); el.innerHTML=html; el.hidden=false; c
 $('recBtn').onclick = ()=>{
   const t = recommend();
   if(!t){ toast(icon('check',16)+'沒有要做的任務'); return; }
-  toast(icon('bulb',16)+'<b>'+esc(t.name)+'</b>');
+  toast(icon('bulb',16)+'<b>'+esc(tn(t))+'</b>');
   goTo('t'+t.id);
 };
 
@@ -2306,14 +2516,16 @@ let plan = null;
 const MAX_PER_DAY = 2;
 function makePlan(randomize){
   const now = nowIdx(), res = {};
-  const cand = db.tasks.filter(t=>!t.done && t.est!=null && dlEnd(t)!=null && dlEnd(t)>now)
+  const cand = db.tasks.filter(t=>!t.done && !hasMs(t) && t.est!=null && dlEnd(t)!=null && dlEnd(t)>now)
     .map(t=>{ const st=stats(t); return {t, need: st.remaining - st.scheduled, end: dlEnd(t), r: Math.random()}; })
     .filter(c=>c.need>EPS);
   if(!cand.length) return res;
   // 前置任務：要等前置任務全部排完、而且只能排在它最後一格之後
   const lastAt = {}, byT = new Map(cand.map(c=>[c.t.id,c])), outLeft = {};
   for(const k in db.assign){ const [d,s]=k.split('|'), j=idx(d,+s); for(const id of cellTasks(k)) lastAt[id]=Math.max(lastAt[id]??-1, j); }
-  const leftOf = a=>{ const c=byT.get(a.id); if(c) return c.need;
+  for(const p of db.tasks) if(hasMs(p)) lastAt[p.id] = Math.max(-1, ...p.ms.map(id=>lastAt[id]??-1));   // 有 milestone 的任務 = 它們的最後一格
+  const leftOf = a=>{ if(hasMs(a)) return msOf(a).filter(m=>!m.done).reduce((s,m)=>s+leftOf(m),0);
+    const c=byT.get(a.id); if(c) return c.need;
     if(!(a.id in outLeft)){ const st=stats(a); outLeft[a.id] = st.remaining==null ? 0 : st.remaining-st.scheduled; }
     return outLeft[a.id]; };
   const ready = (c,i)=> i>=startOf(c.t).at && openPrereqs(c.t).every(a=> leftOf(a)<=EPS && (lastAt[a.id]??-1) < i);
@@ -2344,7 +2556,7 @@ function makePlan(randomize){
     }
     if(!pick) pick = live.slice().sort((x,y)=>x.end-y.end || x.t.level-y.t.level)[0];   // 怎樣都趕不上：先給 deadline 最早的
     if(pick==='skip') continue;
-    res[date+'|'+(i%4)] = pick.t.id; pick.need -= cap; lastAt[pick.t.id] = i;
+    res[date+'|'+(i%4)] = pick.t.id; pick.need -= cap; lastAt[pick.t.id] = i; if(pick.t.parent!=null) lastAt[pick.t.parent] = i;
     perDay[pick.t.id+'|'+date] = cnt(pick,date)+1;
   }
   return res;
@@ -2716,10 +2928,10 @@ function cellInfoHTML(date, s){
   }
   for(const t of cellTasks(key).map(taskById).filter(Boolean)){
     if(t.done && i>nowIdx()) continue;
-    h += '<div class="pk-row'+(t.done?' done':'')+'" data-t="'+t.id+'" style="--c:var('+LEVEL_COLORS[t.level]+')"><b class="lv">'+LEVELS[t.level]+'</b><span class="pk-n">'+esc(t.name)+'</span></div>';
+    h += '<div class="pk-row'+(t.done?' done':'')+'" data-t="'+t.id+'" style="--c:var('+LEVEL_COLORS[t.level]+')"><b class="lv">'+LEVELS[t.level]+'</b><span class="pk-n">'+esc(tn(t))+'</span></div>';
   }
   for(const t of db.tasks){
-    if(t.done) continue; const d=dlOf(t);
+    if(t.done || t.parent!=null) continue; const d=dlOf(t);
     if(d && d.date===date && d.slot===s) h += '<div class="pk-row dl" data-t="'+t.id+'">'+icon('flag',14)+'<span class="pk-n">'+esc(t.name)+'</span><small>deadline</small></div>';
   }
   return h || '<div class="pk-empty">—</div>';
@@ -2965,7 +3177,7 @@ $('trash').addEventListener('drop', e=>{
   endGDrag(); if(typeof endDrag==='function') endDrag();
   if(k==='tasklist'){ document.querySelector('#tasks [data-act="del"][data-id="'+tid+'"]')?.click(); return; }
   if(k==='sel'){ const n=sel.size; deleteSel(); if(n===1) toast(icon('trash',15)+' 從時間表移除 1 個'); return; }
-  if(k==='task'){ removeTask(g.from, g.id); save(); render(); toast(icon('trash',15)+' 從時間表移除「'+esc(taskById(g.id)?.name||'')+'」'); return; }
+  if(k==='task'){ removeTask(g.from, g.id); save(); render(); toast(icon('trash',15)+' 從時間表移除「'+esc(taskById(g.id) ? tn(taskById(g.id)) : '')+'」'); return; }
   if(k==='ev'){
     const ev=evById(g.id); if(!ev) return;
     const [fd,fs]=g.from.split('|'), j=occStart(ev, idx(fd,+fs)) ?? idx(fd,+fs);
