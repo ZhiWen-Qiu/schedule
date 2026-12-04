@@ -853,7 +853,7 @@ const hasMs = t => !!t.ms?.length;
 const parentOf = t => t.parent!=null ? taskById(t.parent) || null : null;
 const msOf = p => (p.ms||[]).map(taskById).filter(Boolean);
 const curMs = p => msOf(p).find(m=>!m.done) || null;
-const idsOf = t => hasMs(t) ? t.ms : [t.id];          // 時間表上算這個任務的格子：有 milestone 就是它們的格子
+const idsOf = t => hasMs(t) ? [t.id, ...t.ms] : [t.id];   // 時間表上算這個任務的格子：有 milestone 就加上它們的格子（排給任務本身 = 沒指定哪個 milestone）
 const tn = t => { const p=parentOf(t); return p ? p.name+' › '+t.name : t.name; };
 const estOf = t => { if(!hasMs(t)) return t.est; const e=msOf(t).filter(m=>m.est!=null); return e.length ? e.reduce((a,m)=>a+m.est,0) : null; };
 function prereqs(t){
@@ -880,12 +880,11 @@ function startOf(t){
   for(const a of t.afterEvs||[]){ const ev=evById(a.id); if(!ev) continue; const j=idx(a.date, ev.slot)+evLen(ev); if(j>at){ at=j; why='要等「'+ev.name+'」（'+label(a.date)+'）結束'; } }
   return {at, why};
 }
+function ownPast(t){ const now=nowIdx(); let past=0; for(const k in db.assign){ if(!cellTasks(k).includes(t.id)) continue; const [d,s]=k.split('|'); if(idx(d,+s)<now) past+=shareOf(k); } return past; }
 function workLeft(t){   // 還需要多少（不管 deadline）
-  if(hasMs(t)){ const ms=msOf(t).filter(m=>!m.done); return ms.some(m=>m.est!=null) ? ms.reduce((a,m)=>a+(workLeft(m)||0),0) : null; }
+  if(hasMs(t)){ const ms=msOf(t).filter(m=>!m.done); return ms.some(m=>m.est!=null) ? Math.max(0, ms.reduce((a,m)=>a+(workLeft(m)||0),0) - ownPast(t)) : null; }   // 排給任務本身、已經過去的格子也算做掉了
   if(t.est==null) return null;
-  const now=nowIdx(); let past=0;
-  for(const k in db.assign){ if(!cellTasks(k).includes(t.id)) continue; const [d,s]=k.split('|'); if(idx(d,+s)<now) past+=shareOf(k); }
-  return Math.max(0, t.est - t.spent - past);
+  return Math.max(0, t.est - t.spent - ownPast(t));
 }
 // 從 end 往回找：最晚從哪一格開始做，才做得完 need（只扣事件佔掉的時間）
 function latestStart(end, need){
@@ -916,7 +915,6 @@ const EPS = 1e-9;
 function fmtN(x){ return x==null ? '' : String(Math.round(x*100)/100); }
 function cellTasks(key){ const a=db.assign[key]; return Array.isArray(a) ? a : (a==null ? [] : [a]); }
 function addTask(key,id){
-  const t=taskById(id); if(t && hasMs(t)){ const m=curMs(t); if(m) id=m.id; }   // 有 milestone 的任務：排的是現在要做的那個 milestone
   const a=cellTasks(key); if(!a.includes(id)) db.assign[key]=[...a,id];
 }
 // 任務完成：之後的格子清掉（現在這格和過去的留著，算已花的時間）；自動排程的建議也拿掉
@@ -931,7 +929,7 @@ function slotCap(date,slot){ return Math.max(0, 1 - eventsAt(date,slot).reduce((
 function shareOf(key){ const n=cellTasks(key).length; if(!n) return 0; const [d,s]=key.split('|'); return slotCap(d,+s)/n; }
 // 任務 t 在第 i 格還能用多少：已經排它 → 它的份；空格 → 事件剩下的；被別的任務佔了 → 0
 function freeFor(t,i){
-  const date=dateOfDay(Math.floor(i/4)), slot=i%4, key=date+'|'+slot, ts=cellTasks(key), ids=idsOf(t);
+  const date=dateOfDay(Math.floor(i/4)), slot=i%4, key=date+'|'+slot, ts=cellTasks(key), ids=t.parent!=null ? [t.id, t.parent] : idsOf(t);   // milestone：排給任務本身的格子也能用
   const mine=ts.filter(id=>ids.includes(id)).length;
   if(mine) return shareOf(key)*mine;
   return ts.length ? 0 : slotCap(date,slot);
@@ -951,7 +949,7 @@ function stats(t){
   if(hasMs(t)){
     const ms = msOf(t), sts = ms.map(stats);
     spent = t.spent + past + ms.reduce((a,m)=>a+m.spent,0);
-    remaining = ms.some(m=>m.est!=null) ? ms.reduce((a,m,k)=>a+(m.done ? 0 : sts[k].remaining||0),0) : null;
+    remaining = ms.some(m=>m.est!=null) ? Math.max(0, ms.reduce((a,m,k)=>a+(m.done ? 0 : sts[k].remaining||0),0) - ownPast(t)) : null;   // 排給任務本身的過去格子也扣掉
     msBad = sts.some(s=>s.bad);
   } else {
     spent = t.spent + past;
@@ -1282,7 +1280,7 @@ function cellMenu(key, td){
   const evs = eventsAt(date,slot);
   const ids = cellTasks(key);
   const inCell = ids.map(id=>db.tasks.find(t=>t.id===id)).filter(Boolean);
-  const addable = sortTasks(db.tasks.filter(t=>!t.done && !hasMs(t) && !ids.includes(t.id)));
+  const addable = sortTasks(db.tasks.filter(t=>!t.done && !ids.includes(t.id)));
   let html = '<option value="">—</option>'
     + (inCell.length || evs.length ? '<optgroup label="查看">' + inCell.map(o=>'<option value="go:t'+o.id+'">→ '+esc(tn(o))+'</option>').join('')
         + evs.map(ev=>'<option value="go:e'+ev.id+'">→ '+esc(ev.name)+'</option>').join('') + '</optgroup>' : '')
@@ -1562,7 +1560,6 @@ function addMs(p, name){
   const m = {id:db.nextId++, parent:p.id, name, done:false, order:0, spent:0, est:null, groups:[...p.groups], level:p.level,
     dl:null, dlEv:null, ico:null, short:null, after:[], afterEvs:[], afterAt:null, hide:!!p.hide};
   db.tasks.push(m);
-  if(!hasMs(p)) for(const k in db.assign) if(cellTasks(k).includes(p.id)) db.assign[k] = cellTasks(k).map(x=>x===p.id ? m.id : x);   // 第一個 milestone：原本排給這個任務的格子交給它
   (p.ms ||= []).push(m.id);
   return m;
 }
@@ -1709,7 +1706,7 @@ $('tasks').addEventListener('click', e=>{
       if(b.checked && prev && !prev.done){ b.checked=false; toast(icon('lock',15)+' 要先完成「'+esc(prev.name)+'」'); return; }
       if(!b.checked && next && next.done){ b.checked=true; return; }
       t.done=b.checked;
-      if(t.done){ clearFutureOf(t.id); if(next) toast(icon('diamond',15)+' 下一個：<b>'+esc(next.name)+'</b>'); else toast(icon('checkc',15)+' 「'+esc(p.name)+'」全部完成'); }
+      if(t.done){ clearFutureOf(t.id); if(next) toast(icon('diamond',15)+' 下一個：<b>'+esc(next.name)+'</b>'); else { clearFutureOf(p.id); toast(icon('checkc',15)+' 「'+esc(p.name)+'」全部完成'); } }
       break; }
     case 'ms':
       if(msEdit.has(t.id)) msEdit.delete(t.id); else msEdit.add(t.id);
@@ -2523,7 +2520,7 @@ function makePlan(randomize){
   // 前置任務：要等前置任務全部排完、而且只能排在它最後一格之後
   const lastAt = {}, byT = new Map(cand.map(c=>[c.t.id,c])), outLeft = {};
   for(const k in db.assign){ const [d,s]=k.split('|'), j=idx(d,+s); for(const id of cellTasks(k)) lastAt[id]=Math.max(lastAt[id]??-1, j); }
-  for(const p of db.tasks) if(hasMs(p)) lastAt[p.id] = Math.max(-1, ...p.ms.map(id=>lastAt[id]??-1));   // 有 milestone 的任務 = 它們的最後一格
+  for(const p of db.tasks) if(hasMs(p)) lastAt[p.id] = Math.max(lastAt[p.id]??-1, ...p.ms.map(id=>lastAt[id]??-1));   // 有 milestone 的任務 = 它自己和 milestone 的最後一格
   const leftOf = a=>{ if(hasMs(a)) return msOf(a).filter(m=>!m.done).reduce((s,m)=>s+leftOf(m),0);
     const c=byT.get(a.id); if(c) return c.need;
     if(!(a.id in outLeft)){ const st=stats(a); outLeft[a.id] = st.remaining==null ? 0 : st.remaining-st.scheduled; }
