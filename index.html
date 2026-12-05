@@ -1582,6 +1582,17 @@ $('tasks').addEventListener('change', e=>{   // 編輯 milestone 的名字／預
   else m.est = e.target.value==='' ? null : Math.max(0, parseFloat(e.target.value)||0);
   save(); renderGrid(); renderBlocks();
 });
+// 點正在編輯 milestone 的卡片以外的地方 = 編輯完（跟任務表單一樣）；等這次點擊本身處理完再重畫，才不會吃掉它
+document.addEventListener('click', e=>{
+  if(!msEdit.size || !e.target.closest) return;
+  const out = [...msEdit].filter(id=>!$('t'+id)?.contains(e.target));
+  if(!out.length) return;
+  setTimeout(()=>{
+    const a=document.activeElement; if(a?.dataset?.mf && $('tasks').contains(a)) a.dispatchEvent(new Event('change',{bubbles:true}));   // 先把改到一半的名字／預估存起來
+    let ch=false; for(const id of out) if(msEdit.delete(id)) ch=true;
+    if(ch) render();
+  });
+}, true);
 $('tasks').addEventListener('keydown', e=>{
   const pid=e.target.dataset?.msadd; if(pid==null) return;
   if(e.key==='Escape'){ e.stopPropagation(); msEdit.delete(+pid); render(); return; }   // Esc = 編輯完
