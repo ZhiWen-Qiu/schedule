@@ -358,6 +358,8 @@ form.add input:disabled,form.add select:disabled{opacity:.5}
 .ms.drop-before{box-shadow:0 -2px 0 var(--accent)}
 .ms.drop-after{box-shadow:0 2px 0 var(--accent)}
 .ms .grip{cursor:grab;opacity:.6}
+.mi.msf{border:0;background:none;padding:0 2px;border-radius:4px;cursor:pointer;color:inherit;font:inherit}
+.mi.msf:hover{background:var(--panel2)}
 .task .warn{color:var(--warn);font-weight:600;font-size:12px;margin-top:6px}
 .task .hint{color:var(--muted);font-size:12px;margin-top:6px}
 .g{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:0 7px;color:var(--muted)}
@@ -1039,6 +1041,7 @@ const ICONS = {
   chevl:'<path d="m15 6-6 6 6 6"/>',
   chevr:'<path d="m9 6 6 6-6 6"/>',
   chevu:'<path d="m6 15 6-6 6 6"/>',
+  chevd:'<path d="m6 9 6 6 6-6"/>',
   diamond:'<path d="M12 3l9 9-9 9-9-9z"/>',
   select:'<path d="M5 3h2M11 3h2M17 3h2M21 5v2M21 11v2M21 17v2M3 5v2M3 11v2M3 17v2M5 21h2M11 21h2M17 21h2"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   cloud:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
@@ -1527,6 +1530,9 @@ function depMeta(t){
 }
 /* ===== Milestone：卡片裡的依序步驟 ===== */
 let msEdit = new Set();   // 正在編輯 milestone 的任務 id
+const MSFOLD_KEY = 'schedule.msFold';   // 收合 milestone 的任務 id（只存在這台裝置）
+let msFold = new Set(); try{ msFold = new Set(JSON.parse(localStorage.getItem(MSFOLD_KEY))||[]); }catch(e){}
+function saveMsFold(){ try{ localStorage.setItem(MSFOLD_KEY, JSON.stringify([...msFold])); }catch(e){} }
 function msHtml(p, ms, open, allStats){
   const cur = curMs(p);
   let h = '<div class="mss">';
@@ -1618,14 +1624,14 @@ function renderTasks(){
       + (dlOf(t) ? metaItem(t.dlEv&&evById(t.dlEv)?'sign':'flag', dlHtml(t), (t.dlEv&&evById(t.dlEv)?'Deadline（事件）':'Deadline')+'（點一下跳到時間表）', !t.done&&st.overdue).replace('<span class="mi', '<span data-cell="'+dlOf(t).date+'|'+dlOf(t).slot+'" class="mi dlj')
                  : metaItem('flag', dlHtml(t), 'Deadline', false))
       + depMeta(t)
-      + (ms.length ? metaItem('diamond', ms.filter(m=>m.done).length+'<small>/'+ms.length+'</small>', 'Milestone 完成幾個') : '')
+      + (ms.length ? '<button type="button" class="mi msf" data-act="msfold" data-id="'+t.id+'" title="'+esc((msFold.has(t.id)?'展開':'收合')+' milestone'+(curMs(t)?'｜現在：'+curMs(t).name:''))+'">'+icon(msFold.has(t.id)?'chevr':'chevd',12)+icon('diamond')+'<b>'+ms.filter(m=>m.done).length+'<small>/'+ms.length+'</small></b></button>' : '')
       + metaItem('clock', fmtN(st.spent), '已花 = 建立時填的 '+fmtN(t.spent)+' + 時間表上已過去的 '+fmtN(st.past))
       + (estOf(t)!=null ? metaItem('hourglass', fmtN(estOf(t)), hasMs(t)?'預估總共（milestone 加總）':'預估總共') : '')
       + (st.total!=null ? metaItem('calendar', fmtN(st.free)+'<small>/'+st.total+'</small>', '到 deadline 可安排 / 剩下的區塊', st.bad) : '')
       + metaItem('pin', fmtN(st.scheduled)+(st.remaining>EPS?'<small>/'+fmtN(st.remaining)+'</small>':''), '已排進時間表 / 還需', false, !t.done && st.remaining>EPS && st.scheduled<st.remaining-EPS)
       + (t.done ? '' : st.overdue && (st.remaining==null||st.remaining>EPS) ? '<span class="tag" title="過期">'+icon('flag',12)+'</span>'
          : st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 個區塊">−'+fmtN(st.remaining-st.free)+'</span>' : '')
-      + '</div>' + (ms.length || msOpen ? msHtml(t, ms, msOpen, allStats) : '') + '</div>';
+      + '</div>' + (msOpen || (ms.length && !msFold.has(t.id)) ? msHtml(t, ms, msOpen, allStats) : '') + '</div>';
   }
   for(let l=lastLvl+1;l<LEVELS.length;l++) h+=head(l,true);
   $('tasks').innerHTML = h;
@@ -1725,6 +1731,7 @@ $('tasks').addEventListener('click', e=>{
     case 'einc': t.est = (t.est??0) + QUICK_STEP; break;
     case 'edec': t.est = Math.max(0, (t.est??0) - QUICK_STEP); break;
     case 'edit': fillForm(t); return;
+    case 'msfold': if(msFold.has(t.id)) msFold.delete(t.id); else msFold.add(t.id); saveMsFold(); render(); return;
     case 'hide': t.hide = !t.hide; break;
     case 'del':
       if(!confirm('刪除「'+t.name+'」'+(hasMs(t)?'和它的 '+t.ms.length+' 個 milestone':'')+'？時間表上的格子也會清掉。')) return;
