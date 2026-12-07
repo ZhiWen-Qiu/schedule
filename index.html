@@ -1659,13 +1659,16 @@ $('prioChips').addEventListener('click', e=>{
   if(el) list.scrollTo({top: el.offsetTop - list.offsetTop - 4, behavior:'smooth'});
 });
 $('groupChips').addEventListener('click', e=>{
-  const c=e.target.closest('.chip'); if(!c) return; groupFilter=c.dataset.g||null; renderTasks();
+  const c=e.target.closest('.chip'); if(!c) return; groupFilter=c.dataset.g||null; renderTasks(); updHideBtn();
 });
 $('showDone').onclick = ()=>{ showDone=!showDone; $('showDone').classList.toggle('on',showDone); setBtn($('showDone'), 'checkc', showDone?'收起已完成':'顯示已完成'); render(); };
 /* 隱藏：只在右邊的清單藏起來，時間表照樣顯示 */
 let showHidden = false;
 function updHideBtn(){
-  const evPane = !$('paneEvents').hidden, n = (evPane ? db.events : db.tasks.filter(t=>t.parent==null)).filter(x=>x.hide).length;
+  // 只算「打開後真的會多出來」的：跟清單用同樣的篩選（已完成、分組）
+  const evPane = !$('paneEvents').hidden;
+  const n = evPane ? (favOnly ? 0 : db.events.filter(ev=>ev.hide && (showDone||!evDone(ev))).length)
+                   : db.tasks.filter(t=>t.parent==null && t.hide && (showDone||!t.done) && inGroup(t)).length;
   const b=$('showHidden'); b.hidden = !$('paneBlocks').hidden; b.classList.toggle('on', showHidden);
   setBtn(b, showHidden?'eye':'eyeoff', (showHidden?'收起隱藏的':'顯示隱藏的')+'（'+n+' 個，時間表上一直都看得到）');
   if(n) b.insertAdjacentHTML('beforeend', '<span class="mcnt">'+n+'</span>');
@@ -2681,8 +2684,8 @@ $('importFile').onchange=async e=>{
 };
 
 function render(){
-  renderFormAfter(); updHideBtn(); updateSheetBtn();
-  renderGrid(); renderTasks(); renderEvents(); renderBlocks(); renderMoney(); renderMemo(); dvRefresh();
+  renderFormAfter(); updateSheetBtn();
+  renderGrid(); renderTasks(); renderEvents(); updHideBtn(); renderBlocks(); renderMoney(); renderMemo(); dvRefresh();
   if(!$('fId').value){ const v=$('fDlEv').value; fillDlEvOptions(); $('fDlEv').value = evById(+v) ? v : ''; syncDlInputs(); }
 }
 resetEvForm();
