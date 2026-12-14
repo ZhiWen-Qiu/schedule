@@ -295,6 +295,8 @@ form.add .row .combo{flex:3;min-width:0}
 .chip.lv{font-weight:700;background:none}
 .chip.lv:hover{background:var(--panel2)}
 .chip.on{background:var(--text);color:var(--panel);border-color:var(--text)}
+.chip .gdel{border:0;background:none;color:inherit;font:inherit;padding:0 0 0 6px;cursor:pointer;opacity:.7}
+.chip .gdel:hover{opacity:1}
 [hidden]{display:none!important}
 .pane{flex:1;min-height:0;display:flex;flex-direction:column}
 .list{flex:1;min-height:0;overflow:auto;padding-right:2px}
@@ -1610,7 +1612,8 @@ function renderTasks(){
   const lvls = [...new Set(list.map(t=>t.level))];
   $('prioChips').innerHTML = lvls.map(l=>'<span class="chip lv" data-lv="'+l+'" style="color:var('+LEVEL_COLORS[l]+');border-color:var('+LEVEL_COLORS[l]+')">'+LEVELS[l]+'</span>').join('');
   $('groupChips').innerHTML = groups.length ? '<span class="chip'+(groupFilter?'':' on')+'" data-g="" title="全部">'+icon('layers',13)+'</span>'
-    + groups.map(g=>'<span class="chip'+(g===groupFilter?' on':'')+'" data-g="'+esc(g)+'">'+esc(g)+'</span>').join('')
+    + groups.map(g=>'<span class="chip'+(g===groupFilter?' on':'')+'" data-g="'+esc(g)+'">'+esc(g)
+      + (g===groupFilter ? '<button type="button" class="gdel" data-gdel="'+esc(g)+'" title="刪除這個分組（任務保留）">×</button>' : '')+'</span>').join('')
     + (hasUngrouped ? '<span class="chip'+(groupFilter===NO_GROUP?' on':'')+'" data-g="'+NO_GROUP+'" title="未分組">'+icon('notag',13)+'</span>' : '') : '';
   let h='', lastLvl=-1;
   const head=(l,empty)=>'<div class="lvl'+(empty?' empty':'')+'" id="lvl'+l+'" data-lv="'+l+'" style="color:var('+LEVEL_COLORS[l]+')">'+LEVELS[l]+'</div>';
@@ -1659,6 +1662,13 @@ $('prioChips').addEventListener('click', e=>{
   if(el) list.scrollTo({top: el.offsetTop - list.offsetTop - 4, behavior:'smooth'});
 });
 $('groupChips').addEventListener('click', e=>{
+  const d=e.target.closest('[data-gdel]');
+  if(d){
+    const g=d.dataset.gdel, n=db.tasks.filter(t=>t.groups.includes(g)).length;
+    if(!confirm('刪除分組「'+g+'」？'+n+' 個任務會移出這個分組，任務本身保留（可以復原）。')) return;
+    for(const t of db.tasks) t.groups=t.groups.filter(x=>x!==g);
+    groupFilter=null; save(); renderFormGroups(); render(); updHideBtn(); return;
+  }
   const c=e.target.closest('.chip'); if(!c) return; groupFilter=c.dataset.g||null; renderTasks(); updHideBtn();
 });
 $('showDone').onclick = ()=>{ showDone=!showDone; $('showDone').classList.toggle('on',showDone); setBtn($('showDone'), 'checkc', showDone?'收起已完成':'顯示已完成'); render(); };
