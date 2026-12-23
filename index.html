@@ -53,7 +53,7 @@ input[type=checkbox]{width:auto}
 .kbox kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;margin-right:3px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;background:var(--panel2);font:12px/18px ui-monospace,Consolas,monospace}
 .kbox .kd{justify-self:end;white-space:nowrap}
 .kbox .ks{display:flex;align-items:center;gap:6px;color:var(--muted)}
-body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-memo #alerts{display:none!important}
+body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-memo #alerts,body.page-life #main,body.page-life #alerts{display:none!important}
 .ptabs{display:inline-flex;flex-direction:column;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 .ptab{display:inline-flex;align-items:center;justify-content:center;padding:10px 8px;border:none;border-radius:6px;background:none;color:var(--muted)}
 .ptab svg{width:18px;height:18px}
@@ -63,13 +63,16 @@ body.autohead{padding-left:6px}
 body.autohead header{transform:translateX(calc(-100% + 6px));transition:transform .15s ease .12s}
 body.autohead header:hover,body.autohead header:has(:focus-visible){transform:none;transition-delay:0s;box-shadow:6px 0 20px rgba(0,0,0,.35)}
 /* 星期倒數 */
-#lifeBtn{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:4px;padding:8px 4px;min-width:44px;font-variant-numeric:tabular-nums}
-#lifeBtn b{font-size:13px;line-height:1.2}
+#lifeBtn{flex-direction:column;gap:2px;padding:8px 2px;font-variant-numeric:tabular-nums}
+#lifeBtn b{font-size:12px;line-height:1.2}
 #lifeBtn b:empty{display:none}
-body.mob #lifeBtn{margin:0;padding:4px 2px}
-.lifebox{display:flex;flex-direction:column;align-items:stretch;gap:14px;width:300px}
+body.mob #lifeBtn{padding:4px 0}
+#life{flex:1;min-height:0;overflow:auto;padding:24px 16px;display:flex}
+#life[hidden]{display:none}
+.lifebox{display:flex;flex-direction:column;gap:18px;width:100%;max-width:420px;margin:auto}
 .lifenum{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--accent)}
-.lifenum b{font-size:52px;line-height:1.1;font-variant-numeric:tabular-nums}
+.lifenum svg{width:36px;height:36px}
+.lifenum b{font-size:88px;line-height:1.1;font-variant-numeric:tabular-nums}
 .lifebar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .lifebar i{display:block;height:100%;background:var(--accent)}
 .lifecnt{display:flex;justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-8px}
@@ -429,7 +432,7 @@ body.mob .splitter,body.mob #maxA,body.mob #maxB,body.mob #layoutBtn{display:non
 body.mob main[data-mv="a"]>section:last-of-type,body.mob main[data-mv="b"]>section:first-of-type{display:none}
 body.mob section{padding:8px;border-radius:8px}
 body.mob #alerts{margin:6px 6px 0}
-body.mob #money,body.mob #memo{padding:8px}
+body.mob #money,body.mob #memo,body.mob #life{padding:8px}
 body.mob #toast{bottom:calc(70px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);border-radius:14px}
 body.mob input,body.mob select,body.mob textarea{font-size:16px}   /* 小於 16px 的話 iPhone 一點輸入框就會放大 */
 body.mob .ib{padding:6px}
@@ -549,8 +552,8 @@ body.mob.selmode .gridwrap{touch-action:none;outline:2px solid var(--accent);out
 #selBar .ib:disabled{opacity:.35}
 #toast span svg{vertical-align:-2px}
 /* 左右滑動換頁的動畫 */
-body.mob.sw-l :is(#main,#money,#memo){animation:swl .24s ease-out}
-body.mob.sw-r :is(#main,#money,#memo){animation:swr .24s ease-out}
+body.mob.sw-l :is(#main,#money,#memo,#life){animation:swl .24s ease-out}
+body.mob.sw-r :is(#main,#money,#memo,#life){animation:swr .24s ease-out}
 @keyframes swl{from{transform:translateX(36px);opacity:.3}}
 @keyframes swr{from{transform:translateX(-36px);opacity:.3}}
 body.tdragging,body.tdragging *{-webkit-user-select:none!important;user-select:none!important}
@@ -584,8 +587,8 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     <button class="ptab mobonly" data-page="" data-mv="b" data-tab="paneEvents" title="事件"><i data-i="sign"></i></button>
     <button class="ptab" data-page="money" title="錢和資源 (M)"><i data-i="wallet"></i></button>
     <button class="ptab" data-page="memo" title="備忘錄 (O)"><i data-i="note"></i></button>
+    <button class="ptab" data-page="life" id="lifeBtn" title="星期倒數 (W)"></button>
   </nav>
-  <button class="ib lg" id="lifeBtn" title="星期倒數"></button>
   <span class="spacer"></span>
   <button class="ib lg deskonly pinbtn" id="pinSide" title="釘住：點別的地方也不會自動縮小 (K)"><i data-i="pin"></i></button>
   <button class="ib lg" id="syncBtn" title="Google Drive 同步"><i data-i="cloudoff"></i></button>
@@ -619,7 +622,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <button class="sbtn mobonly" id="setExport" title="匯出 JSON"></button>
   <button class="sbtn mobonly" id="setImport" title="匯入 JSON"></button>
 </div></div>
-<div id="lifePop" class="popbg" hidden><div class="kbox lifebox">
+<div id="life" hidden><div class="lifebox">
   <div class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="lifeLeft"></b></div>
   <div class="lifebar" id="lifeBar"><i></i></div>
   <div class="lifecnt" id="lifeCnt"><span id="lifeLived" title="已經活了幾個星期"></span><span id="lifePct" title="已經過了多少"></span></div>
@@ -2333,11 +2336,11 @@ $('memo').addEventListener('input', e=>{
   clearTimeout(memoTimer); memoTimer=setTimeout(()=>{ memoTimer=null; save(); }, 600);
 });
 
-/* ===== 分頁：時間表／錢和資源／備忘錄 ===== */
+/* ===== 分頁：時間表／錢和資源／備忘錄／星期倒數 ===== */
 function applyPage(){
   const p = layout.page||'';
-  document.body.classList.toggle('page-money', p==='money'); document.body.classList.toggle('page-memo', p==='memo');
-  $('money').hidden = p!=='money'; $('memo').hidden = p!=='memo';
+  document.body.classList.toggle('page-money', p==='money'); document.body.classList.toggle('page-memo', p==='memo'); document.body.classList.toggle('page-life', p==='life');
+  $('money').hidden = p!=='money'; $('memo').hidden = p!=='memo'; $('life').hidden = p!=='life';
   const pane = [...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
   document.querySelectorAll('.ptab').forEach(b=>b.classList.toggle('on', b.dataset.page===p
     && (!isMob() || p || ((layout.mv||'a')===b.dataset.mv && (b.dataset.mv==='a' || b.dataset.tab===pane || (pane==='paneBlocks' && b.dataset.tab==='paneTasks'))))));
@@ -2383,7 +2386,7 @@ function lifeStats(){
 function renderLife(){
   const s = lifeStats(), n = x => x==null ? '' : x.toLocaleString('en-US');
   $('lifeBtn').innerHTML = icon('hourglass',18)+'<b>'+n(s.left)+'</b>';
-  $('lifeBtn').title = s.left==null ? '設定星期倒數' : '還剩 '+n(s.left)+' 個星期';
+  $('lifeBtn').title = '星期倒數 (W)'+(s.left==null ? '' : '：還剩 '+n(s.left)+' 個星期');
   $('lifeLeft').textContent = s.left==null ? '–' : n(s.left);
   $('lifeBar').hidden = s.pct==null; $('lifeBar').firstElementChild.style.width = (s.pct||0)+'%';
   $('lifeCnt').hidden = s.lived==null;
@@ -2393,9 +2396,6 @@ function renderLife(){
   set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
   $('lifeAge').disabled = !db.life.birth;
 }
-function toggleLife(){ const p=$('lifePop'); if(!p.hidden) document.activeElement?.blur(); p.hidden=!p.hidden; renderLife(); }
-$('lifeBtn').onclick = ()=>{ $('lifeBtn').blur(); toggleLife(); };
-$('lifePop').onclick = e=>{ if(e.target.id==='lifePop') toggleLife(); };
 for(const [id, f] of [['lifeBirth','birth'],['lifeEnd','end']]) $(id).onchange = e=>{
   if(!e.target.validity.valid) return;   // 年份打到一半
   if(e.target.value) db.life[f] = e.target.value; else delete db.life[f];
@@ -2773,6 +2773,7 @@ const KEYS = [
   ['S',      'calendar', '時間表',                ()=>{ setPage(null); if(isMob()) setMv('a'); }],
   ['M',      'wallet',   '錢和資源（再按回時間表）', ()=>setPage(layout.page==='money'?null:'money')],
   ['O',      'note',     '備忘錄（再按回時間表）',   ()=>setPage(layout.page==='memo'?null:'memo')],
+  ['W',      'hourglass','星期倒數（再按回時間表）', ()=>setPage(layout.page==='life'?null:'life')],
   ['T',      'target',   '回到今天',              ()=>$('today').click()],
   ['N',      'plus',     '新增（打開表單／新備忘錄）', ()=>layout.page==='memo' ? newMemo() : newItem()],
   ['1',      'list',     '任務分頁',              ()=>{ needPanel('b'); showTab('paneTasks'); }],
@@ -2817,7 +2818,6 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape'){
     if(!$('keysPop').hidden){ toggleKeys(); document.activeElement?.blur(); return; }
     if(!$('setPop').hidden){ toggleSet(); return; }
-    if(!$('lifePop').hidden){ toggleLife(); return; }
     if(layout.page==='memo'){ if(memoOpen!=null) memoBack(); return; }
     if(layout.page) return;
     if(sel.size){ deleteSel(); return; }   // 時間表上選到的任務 → 從格子移除
@@ -2837,10 +2837,10 @@ document.addEventListener('keydown', e=>{
     if(isMob()){   // 視窗窄（手機版排版）：任務、事件也是獨立的一頁，順序跟左右滑動一樣
       e.preventDefault(); const L=MOB_SEQ.length; mobGo((mobPos()+(e.shiftKey?L-1:1))%L); return;
     }
-    const P=[null,'money','memo'], n=P.indexOf(layout.page||null);
+    const P=[null,'money','memo','life'], n=P.indexOf(layout.page||null);
     e.preventDefault(); setPage(P[(n+(e.shiftKey?P.length-1:1))%P.length]); return;
   }
-  if(layout.page && !['S','M','O','?','K'].includes(k) && !(layout.page==='memo' && k==='N')) return;   // 其他分頁只留換頁、說明、釘住（備忘錄多一個 N）
+  if(layout.page && !['S','M','O','W','?','K'].includes(k) && !(layout.page==='memo' && k==='N')) return;   // 其他分頁只留換頁、說明、釘住（備忘錄多一個 N）
   if(k.startsWith('Arrow')){ e.preventDefault(); moveCur(k, e.shiftKey); return; }   // 方向鍵選格子，Shift = 延伸
   if((k==='Delete' || k==='Backspace') && sel.size){ e.preventDefault(); deleteSel(); return; }
   if(k==='Enter' && cur && $('planBar').hidden){ e.preventDefault(); ensureCell(...cur.split('|').map((x,i)=>i?+x:x)); gridEl.querySelector('td[data-key="'+cur+'"] .dd')?.click(); return; }   // Enter 打開那格的選單
@@ -3279,10 +3279,10 @@ $('trash').addEventListener('drop', e=>{
 });
 
 /* ===== 手機版的頁面順序（左右滑動、Tab 鍵共用） =====
-   時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄 */
-const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}];
+   時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄 → 星期倒數 */
+const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}, {page:'life'}];
 function mobPos(){
-  if(layout.page) return layout.page==='money' ? 4 : 5;
+  if(layout.page) return MOB_SEQ.findIndex(s=>s.page===layout.page);
   if((layout.mv||'a')==='a') return 0;
   const p=[...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
   return {paneTasks:1, paneEvents:2, paneBlocks:3}[p] ?? 1;
