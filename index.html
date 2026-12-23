@@ -62,6 +62,21 @@ body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-mem
 body.autohead{padding-left:6px}
 body.autohead header{transform:translateX(calc(-100% + 6px));transition:transform .15s ease .12s}
 body.autohead header:hover,body.autohead header:has(:focus-visible){transform:none;transition-delay:0s;box-shadow:6px 0 20px rgba(0,0,0,.35)}
+/* 星期倒數 */
+#lifeBtn{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:4px;padding:8px 4px;min-width:44px;font-variant-numeric:tabular-nums}
+#lifeBtn b{font-size:13px;line-height:1.2}
+#lifeBtn b:empty{display:none}
+body.mob #lifeBtn{margin:0;padding:4px 2px}
+.lifebox{display:flex;flex-direction:column;align-items:stretch;gap:14px;width:300px}
+.lifenum{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--accent)}
+.lifenum b{font-size:52px;line-height:1.1;font-variant-numeric:tabular-nums}
+.lifebar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.lifebar i{display:block;height:100%;background:var(--accent)}
+.lifecnt{display:flex;justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-8px}
+.lifecnt span{display:flex;align-items:center;gap:4px}
+.lifebox .lrow{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.lifebox .lrow input{flex:1;color:var(--text)}
+.lifebox [hidden]{display:none}
 .setbox{display:flex;flex-direction:column;gap:10px;font-size:14px;min-width:260px}
 .srow{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text)}
 #memo{flex:1;min-height:0;overflow:auto;padding:12px 16px}
@@ -570,6 +585,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     <button class="ptab" data-page="money" title="錢和資源 (M)"><i data-i="wallet"></i></button>
     <button class="ptab" data-page="memo" title="備忘錄 (O)"><i data-i="note"></i></button>
   </nav>
+  <button class="ib lg" id="lifeBtn" title="星期倒數"></button>
   <span class="spacer"></span>
   <button class="ib lg deskonly pinbtn" id="pinSide" title="釘住：點別的地方也不會自動縮小 (K)"><i data-i="pin"></i></button>
   <button class="ib lg" id="syncBtn" title="Google Drive 同步"><i data-i="cloudoff"></i></button>
@@ -602,6 +618,14 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <hr class="mobonly">
   <button class="sbtn mobonly" id="setExport" title="匯出 JSON"></button>
   <button class="sbtn mobonly" id="setImport" title="匯入 JSON"></button>
+</div></div>
+<div id="lifePop" class="popbg" hidden><div class="kbox lifebox">
+  <div class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="lifeLeft"></b></div>
+  <div class="lifebar" id="lifeBar"><i></i></div>
+  <div class="lifecnt" id="lifeCnt"><span id="lifeLived" title="已經活了幾個星期"></span><span id="lifePct" title="已經過了多少"></span></div>
+  <label class="lrow" title="生日"><i data-i="cake"></i><input type="date" id="lifeBirth" min="1900-01-01" max="2999-12-31"></label>
+  <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
+  <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
 </div></div>
 <div id="money" hidden><div class="mwrap" id="mwrap"></div></div>
 <div id="memo" hidden><div class="memowrap" id="memowrap"></div></div>
@@ -708,6 +732,7 @@ function load(){
 function normalize(d){
   if(!d || !d.tasks) d = {tasks:[], assign:{}, nextId:1};
   d.events ||= []; d.nextEv ||= 1; d.favs ||= [];
+  d.life ||= {};   // 星期倒數 {birth, end}：自己在畫面上填，不寫在程式碼裡
   d.memos ||= []; d.nextMemo ||= 1;
   d.money ||= moneySeed(); d.money.goals ||= []; d.money.items ||= []; d.money.res ||= [];
   // 好幾份時間表：目前這份的任務和格子放在 d.tasks／d.assign，其他份收在 sheets[i].data
@@ -972,6 +997,7 @@ function stats(t){
 
 /* ===== 圖示 ===== */
 const ICONS = {
+  cake:'<path d="M4 21h16M5 21v-8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8M5 16c2.3 1.6 4.7 1.6 7 0 2.3 1.6 4.7 1.6 7 0M12 11V7M12 3.5v.5"/>',
   flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   hourglass:'<path d="M6 3h12M6 21h12M7 3v3l5 6-5 6v3M17 3v3l-5 6 5 6v3"/>',
@@ -2344,6 +2370,43 @@ $('setPop').onclick = e=>{ if(e.target.id==='setPop') toggleSet(); };
 $('setAutoHead').onchange = e=>{ layout.autoHead = e.target.checked; applyHead(); saveLayout(); };
 applyHead();
 
+/* ===== 星期倒數 =====
+   資料在 db.life（只存在瀏覽器和自己的 Google Drive） */
+const YEAR_DAYS = 365.2425;
+function lifeStats(){
+  const {birth, end} = db.life, now = dayNum(todayStr());
+  const weeks = n => Math.max(0, Math.floor(n/7));
+  return {left: end ? weeks(dayNum(end)-now) : null, lived: birth ? weeks(now-dayNum(birth)) : null,
+    pct: birth && end && end>birth ? Math.min(100, Math.max(0, (now-dayNum(birth))/(dayNum(end)-dayNum(birth))*100)) : null,
+    age: birth && end ? Math.round((dayNum(end)-dayNum(birth))/YEAR_DAYS*100)/100 : ''};
+}
+function renderLife(){
+  const s = lifeStats(), n = x => x==null ? '' : x.toLocaleString('en-US');
+  $('lifeBtn').innerHTML = icon('hourglass',18)+'<b>'+n(s.left)+'</b>';
+  $('lifeBtn').title = s.left==null ? '設定星期倒數' : '還剩 '+n(s.left)+' 個星期';
+  $('lifeLeft').textContent = s.left==null ? '–' : n(s.left);
+  $('lifeBar').hidden = s.pct==null; $('lifeBar').firstElementChild.style.width = (s.pct||0)+'%';
+  $('lifeCnt').hidden = s.lived==null;
+  $('lifeLived').innerHTML = icon('history',14)+n(s.lived);
+  $('lifePct').textContent = s.pct==null ? '' : s.pct.toFixed(1)+'%';
+  const set = (id, v)=>{ if(document.activeElement!==$(id)) $(id).value = v; };   // 正在打字的那格不要動
+  set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
+  $('lifeAge').disabled = !db.life.birth;
+}
+function toggleLife(){ const p=$('lifePop'); if(!p.hidden) document.activeElement?.blur(); p.hidden=!p.hidden; renderLife(); }
+$('lifeBtn').onclick = ()=>{ $('lifeBtn').blur(); toggleLife(); };
+$('lifePop').onclick = e=>{ if(e.target.id==='lifePop') toggleLife(); };
+for(const [id, f] of [['lifeBirth','birth'],['lifeEnd','end']]) $(id).onchange = e=>{
+  if(!e.target.validity.valid) return;   // 年份打到一半
+  if(e.target.value) db.life[f] = e.target.value; else delete db.life[f];
+  save(); renderLife();
+};
+$('lifeAge').onchange = e=>{
+  if(!e.target.validity.valid || !e.target.value || !db.life.birth) return;
+  db.life.end = dateOfDay(dayNum(db.life.birth) + Math.round(+e.target.value*YEAR_DAYS));
+  save(); renderLife();
+};
+
 /* ===== 釘住（電腦版 App） =====
    網頁沒辦法直接跟桌面的 ScheduleLauncher 講話，所以用視窗標題當暗號：釘住時標題後面加 📌，Launcher 看到就不縮小 */
 const BASE_TITLE = document.title;
@@ -2695,7 +2758,7 @@ $('importFile').onchange=async e=>{
 
 function render(){
   renderFormAfter(); updateSheetBtn();
-  renderGrid(); renderTasks(); renderEvents(); updHideBtn(); renderBlocks(); renderMoney(); renderMemo(); dvRefresh();
+  renderGrid(); renderTasks(); renderEvents(); updHideBtn(); renderBlocks(); renderMoney(); renderMemo(); renderLife(); dvRefresh();
   if(!$('fId').value){ const v=$('fDlEv').value; fillDlEvOptions(); $('fDlEv').value = evById(+v) ? v : ''; syncDlInputs(); }
 }
 resetEvForm();
@@ -2754,6 +2817,7 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape'){
     if(!$('keysPop').hidden){ toggleKeys(); document.activeElement?.blur(); return; }
     if(!$('setPop').hidden){ toggleSet(); return; }
+    if(!$('lifePop').hidden){ toggleLife(); return; }
     if(layout.page==='memo'){ if(memoOpen!=null) memoBack(); return; }
     if(layout.page) return;
     if(sel.size){ deleteSel(); return; }   // 時間表上選到的任務 → 從格子移除
