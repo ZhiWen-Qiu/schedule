@@ -1238,7 +1238,7 @@ function renderGrid(){
     if(L!==curL){ h += head(L, date); curL = L; }
     const [y,m,dd] = date.split('-').map(Number);
     const mon = new Date(y,m-1,dd).getDay()===1;
-    h += '<tr class="'+(date===today?'today':'')+(mon?' mon':'')+'"><td class="date">'+label(date)+'</td>';
+    h += '<tr data-d="'+date+'" class="'+(date===today?'today':'')+(mon?' mon':'')+'"><td class="date">'+label(date)+'</td>';
     for(let s=0;s<L.length;s++){
       const key=date+'|'+s, i=idx(date,s), cls=(i<now?' past':'')+(i===now?' now':'');
       const evs = eventsAt(date,s);
@@ -1270,7 +1270,11 @@ function renderGrid(){
     }
     h += '</tr>';
   }
+  // 重畫前後，畫面最上面那天留在原位（上面多載入日期、列高變了都不會跑掉）
+  const vis = wrapEl.clientHeight>0 && gridEl.firstChild, y0 = vis ? wrapEl.getBoundingClientRect().top+headH() : 0;
+  const top = vis ? [...gridEl.querySelectorAll('tr[data-d]')].find(x=>x.getBoundingClientRect().bottom>y0) : null, topY = top?.getBoundingClientRect().top;
   gridEl.innerHTML = h+'</tbody></table>';
+  if(top){ const tr = gridEl.querySelector('tr[data-d="'+top.dataset.d+'"]'); if(tr) wrapEl.scrollTop += tr.getBoundingClientRect().top-topY; }
   if(cellClip) for(const k of cellClip.cells||[cellClip.key]) gridEl.querySelector('td[data-key="'+k+'"]')?.classList.add('copied');
   $('clipBar').hidden = !cellClip;
   markSel();
@@ -1572,10 +1576,8 @@ for(const ev of ['dragend','drop']) document.addEventListener(ev, ()=>{ asV=0; a
 wrapEl.addEventListener('scroll', ()=>{
   if(gridEl.querySelector('select')) return;
   if(wrapEl.scrollTop < 200){
-    const before = wrapEl.scrollHeight;
     rangeStart = addDays(rangeStart, -LOAD_DAYS); rangeDays += LOAD_DAYS;
     renderGrid();
-    wrapEl.scrollTop += wrapEl.scrollHeight - before;
   } else if(wrapEl.scrollTop + wrapEl.clientHeight > wrapEl.scrollHeight - 200){
     rangeDays += LOAD_DAYS; renderGrid();
   }
@@ -2486,8 +2488,10 @@ function applyPage(){
 // 手機：時間表（a）和任務／事件（b）一次只顯示一塊
 let mobGridShown = false;
 function setMv(v){
+  const was = layout.mv||'a';
   layout.mv = v; applyLayout(); applyPage(); saveLayout();
-  if(v==='a' && !mobGridShown){ mobGridShown = true; scrollToToday(); }
+  if(v==='a' && (was!=='a' || !mobGridShown))   // 從別頁切過來一律回到今天（要跳到特定格子的，之後會自己再捲）
+   { mobGridShown = true; scrollToToday(); }
 }
 function setPage(p){
   p = p||null;
@@ -3086,6 +3090,9 @@ function syncMob(){
 MOBQ.addEventListener('change', syncMob);
 window.addEventListener('resize', syncMob);
 window.addEventListener('focus', syncMob);
+// App 放在背景到隔天再打開：重畫並回到今天
+let shownDay = todayStr();
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState!=='visible' || shownDay===todayStr()) return; shownDay = todayStr(); if(gridEl.querySelector('select')) return; render(); scrollToToday(); });
 
 /* ===== 手機：長按顯示說明（手機沒有滑鼠移上去的 tooltip） ===== */
 (()=>{
