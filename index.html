@@ -1918,16 +1918,25 @@ function renderEvents(){
     .sort((a,b)=> a.ended-b.ended || (a.ended ? idx(b.n.date,b.n.slot)-idx(a.n.date,a.n.slot) : idx(a.n.date,a.n.slot)-idx(b.n.date,b.n.slot)));
   let h='', shownPast=false;
   $('favOnly').classList.toggle('on', favOnly);
-  for(const {ev,n,ended,done} of items){
+  // 一個時間的小標籤：點 = 編輯那一個，× = 刪掉那一個
+  const chip = ({ev,n,ended}, id)=>'<span class="wchip'+(ended?' past':'')+'"'+(id?' id="e'+ev.id+'"':'')+' data-eact="edit" data-id="'+ev.id+'" title="編輯這一個'+(repText(ev)?'（'+repText(ev)+'）':'')+'">'
+    + (isRep(ev)?icon('repeat',12):'')+label(n.date)+' '+sName(n.date,n.slot)+(evLen(ev)>1?' → '+idxText(occRange(ev,n.date).b):'')
+    + '<button type="button" data-eact="del" data-id="'+ev.id+'" title="刪除這一個">×</button></span>';
+  // 重複事件只列一筆：同名的（例如移到別的時間的那幾次）收成它下面的小標籤
+  const repNames = new Set(db.events.filter(isRep).map(ev=>ev.name)), seen = new Set();
+  const shown = items.filter(x=>(showDone || !x.done) && (showHidden || !x.ev.hide));
+  for(const first of shown){
     if(favOnly) break;
-    if(done && !showDone) continue;
-    if(ev.hide && !showHidden) continue;
+    if(seen.has(first.ev.name)) continue;
+    let same = [first];
+    if(repNames.has(first.ev.name)){ seen.add(first.ev.name); same = shown.filter(x=>x.ev.name===first.ev.name); }
+    const main = same.find(x=>isRep(x.ev) && !x.ended) || first, others = same.filter(x=>x!==main), {ev,n,ended,done} = main;
     if(ended && !shownPast){ shownPast=true; h+='<div class="lvl" title="已結束"></div>'; }
     const rep = ev.rep && ev.rep!=='none';
-    const linked = db.tasks.filter(t=>t.dlEv===ev.id && !t.done);
+    const linked = db.tasks.filter(t=>same.some(x=>x.ev.id===t.dlEv) && !t.done);
     h += '<div id="e'+ev.id+'" class="ev-item'+(ended?' past':'')+(done?' done':'')+(ev.hide?' hid':'')+'"><input type="checkbox" data-eact="done" data-id="'+ev.id+'"'+(done?' checked':'')+(ended?' disabled':'')+' title="'+(ended?'已結束，自動完成':rep?(done?'取消最後勾的那一次':'完成這一次（'+label(n.date)+'）'):'完成')+'">'+icon(evIcon(ev))
       + '<div style="flex:1;min-width:0"><div class="name">'+esc(ev.name)+'</div>'
-      + '<div class="when">'+label(n.date)+' '+sName(n.date,n.slot)+(evLen(ev)>1?' → '+idxText(occRange(ev,n.date).b):'')+(rep?' · '+repText(ev):'')+((ev.cost??1)!==1?' · '+icon('clock',12)+fmtN(ev.cost):'')+'</div></div>'
+      + '<div class="when">'+label(n.date)+' '+sName(n.date,n.slot)+(evLen(ev)>1?' → '+idxText(occRange(ev,n.date).b):'')+(rep?' · '+repText(ev):'')+((ev.cost??1)!==1?' · '+icon('clock',12)+fmtN(ev.cost):'')+'</div>'+(others.length?'<div class="wchips">'+others.map(x=>chip(x,true)).join('')+'</div>':'')+'</div>'
       + (linked.length?'<span class="mi" title="是這些任務的 deadline：'+esc(linked.map(t=>t.name).join('、'))+'">'+icon('flag')+'<b>'+linked.length+'</b></span>':'')
       + '<span class="btns"><button class="ib fav'+(favIndex(ev.name)>=0?' on':'')+'" data-eact="fav" data-id="'+ev.id+'" title="'+(favIndex(ev.name)>=0?'移出最愛':'加入最愛')+'">'+icon('heart')+'</button>'
       + '<button class="ib" data-eact="hide" data-id="'+ev.id+'" title="'+(ev.hide?'取消隱藏':'在這裡隱藏（時間表還是看得到）')+'">'+icon(ev.hide?'eye':'eyeoff')+'</button>'
@@ -1937,9 +1946,7 @@ function renderEvents(){
   // 只看最愛時：每個最愛一行，同名事件的各個時間排在一起（點時間 = 編輯那一個，× = 刪掉那一個）
   if(favOnly) db.favs.forEach((f,i)=>{
     const occ = items.filter(x=>x.ev.name===f.name && (showDone || !x.done));
-    const times = occ.map(({ev,n,ended})=>'<span class="wchip'+(ended?' past':'')+'" data-eact="edit" data-id="'+ev.id+'" title="編輯這一個'+(repText(ev)?'（'+repText(ev)+'）':'')+'">'
-      + (ev.rep&&ev.rep!=='none'?icon('repeat',12):'')+label(n.date)+' '+sName(n.date,n.slot)+(evLen(ev)>1?' → '+idxText(occRange(ev,n.date).b):'')
-      + '<button type="button" data-eact="del" data-id="'+ev.id+'" title="刪除這一個">×</button></span>').join('');
+    const times = occ.map(x=>chip(x)).join('');
     h += '<div class="ev-item favtpl" draggable="true" data-fav="'+i+'" title="拖到時間表，或點一下用它新增">'+icon(f.ico&&ICONS[f.ico]?f.ico:'sign')
       + '<div style="flex:1;min-width:0"><div class="name">'+esc(f.name)+'</div>'+(times?'<div class="wchips">'+times+'</div>':'')+'</div>'
       + '<span class="btns"><button class="ib fav on" data-unfav="'+i+'" title="移出最愛">'+icon('heart')+'</button></span></div>'; });
