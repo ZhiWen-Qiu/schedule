@@ -411,8 +411,32 @@ form.add input:disabled,form.add select:disabled{opacity:.5}
   body:not(.mob) #pinSide{display:none}
 }
 body.mob #titlebar{display:none}
-/* ---- 時間表不要時段標題列、不要捲軸（滾輪／手指照樣可以捲；電腦版、手機版都一樣） ---- */
-.grid thead{display:none}
+/* ---- 時間表上面固定顯示每個區塊幾點到幾點，點一下調整 ---- */
+.grid thead{cursor:pointer}
+.grid thead th{height:30px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
+.grid thead th span{margin-left:5px}
+.grid thead:hover th{color:var(--text)}
+body.mob .grid thead th{height:30px;font-size:11px}
+body.mob .grid thead th span{margin-left:2px}
+body.mob .grid thead th+th svg{width:12px;height:12px}
+.grid.dense td.cell{padding:0 4px 0 8px}
+.grid.dense td.cell .dd{opacity:0}
+.grid.dense td.cell:hover .dd{opacity:1;background:var(--panel2)}
+.grid.dense .tkl{margin-right:0}
+.grid.dense thead th+th svg{display:none}
+.grid.dense thead th span{margin:0}
+.grid.dense thead th{z-index:4}
+.grid.dense thead th:first-child{left:0;z-index:5}
+.grid.dense td.date{position:sticky;left:0;z-index:3;background:var(--panel)}
+.grid.dense tr.today td.date{background:var(--today)}
+.slotbox{display:flex;flex-direction:column;align-items:stretch;gap:10px}
+#slotRows{display:flex;flex-direction:column;gap:6px}
+.slotrow{display:flex;align-items:center;gap:8px;color:var(--muted);font-variant-numeric:tabular-nums}
+.slotrow select{width:84px;padding:4px 6px}
+.slotrow b{min-width:42px;text-align:right;font-weight:400}
+.slotact{display:flex;align-items:center;gap:6px}
+.slotact .spacer{flex:1}
+/* ---- 時間表不要捲軸（滾輪／手指照樣可以捲；電腦版、手機版都一樣） ---- */
 .gridwrap{scrollbar-width:none}
 .gridwrap::-webkit-scrollbar{display:none}
 /* ---- 手機版（body.mob，寬度 ≤ 700px） ---- */
@@ -626,6 +650,11 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <button class="sbtn mobonly" id="setExport" title="匯出 JSON"></button>
   <button class="sbtn mobonly" id="setImport" title="匯入 JSON"></button>
 </div></div>
+<div id="slotPop" class="popbg" hidden><div class="kbox slotbox">
+  <div id="slotRows"></div>
+  <div class="slotact"><button class="ib" id="slotAdd" title="加一個時間區塊"><i data-i="plus"></i></button><span class="spacer"></span>
+    <button class="ib" id="slotX" title="取消 (Esc)"><i data-i="x"></i></button><button class="primary" id="slotOk" title="套用"><i data-i="check"></i></button></div>
+</div></div>
 <div id="life" hidden><div class="lifebox">
   <div class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="lifeLeft"></b></div>
   <div class="lifebar" id="lifeBar"><i></i></div>
@@ -672,8 +701,8 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
         <label class="s12 ico" title="Deadline：選事件，或自訂時間"><i data-i="flag"></i><span class="row"><span class="combo evsel"><input id="fDlEvText" placeholder="自訂 / 搜尋事件" autocomplete="off"><input type="hidden" id="fDlEv"><span class="combo-list" id="dlList" hidden></span></span><input type="date" id="fDate"><select id="fSlot"></select></span></label>
         <div class="s12 grp ico" title="前置任務：這些做完才能做這個"><i data-i="lock"></i>
           <div class="grpbox"><span id="fAfterChips"></span><select id="fAfterSel"></select></div></div>
-        <label class="s3 ico" title="已花（時間表上已過去的格子會自動加上）"><i data-i="clock"></i><input type="number" id="fSpent" min="0" step="any" placeholder="0"></label>
-        <label class="s3 ico" title="預估總共需要幾個區塊"><i data-i="hourglass"></i><input type="number" id="fEst" min="0" step="any" placeholder="—"></label>
+        <label class="s3 ico" title="已花（時間表上已過去的格子會自動加上）"><i data-i="clock"></i><input type="number" id="fSpent" min="0" step="any" placeholder="h"></label>
+        <label class="s3 ico" title="預估總共需要幾小時"><i data-i="hourglass"></i><input type="number" id="fEst" min="0" step="any" placeholder="h"></label>
         <div class="s6 grp ico" title="分組"><i data-i="tag"></i>
           <div class="grpbox"><span id="fGroupChips"></span>
             <select id="fGroupSel"></select>
@@ -716,8 +745,9 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
 /* ===== 設定 ===== */
 const LEVELS = ['落後','P0','P1','P2','P3','其他'];
 const LEVEL_COLORS = ['--behind','--p0','--p1','--p2','--p3','--other'];
-const SLOTS = ['早','中午','傍晚','晚'];
-const SLOT_END_HOUR = [12, 14, 18, 24];   // 每個區塊結束的時刻，用來判斷「現在」是哪個區塊
+const DEF_SLOTS = [{s:8,e:12},{s:12,e:14},{s:14,e:18},{s:18,e:24}];   // 一天的時間區塊（幾點到幾點）；自己調的存在 db.slots
+const OLD_BLOCK_H = 4;                     // 舊資料的任務時間以「區塊」計，換成小時：一個區塊平均 4 小時
+const MAX_SLOTS = 12;
 const DEADLINE_SLOT_INCLUSIVE = false;     // deadline 那個區塊本身算不算可以安排
 const LOAD_DAYS = 60;                      // 捲到邊緣時一次多載入幾天
 const REPEATS = {none:'不重複', daily:'每天', weekly:'每週', biweekly:'每兩週', monthly:'每月'};
@@ -740,6 +770,13 @@ function load(){
 function normalize(d){
   if(!d || !d.tasks) d = {tasks:[], assign:{}, nextId:1};
   d.events ||= []; d.nextEv ||= 1; d.favs ||= [];
+  if(!Array.isArray(d.slots) || !d.slots.length){   // 舊資料：沒有時間區塊設定，任務時間以區塊計 → 小時（每份時間表都換）
+    d.slots = DEF_SLOTS.map(x=>({...x}));
+    for(const t of [d, ...(Array.isArray(d.sheets)?d.sheets:[]).map(x=>x.data)].flatMap(x=>x?.tasks||[])){
+      if(t.est!=null) t.est *= OLD_BLOCK_H;
+      if(t.spent) t.spent *= OLD_BLOCK_H;
+    }
+  }
   d.life ||= {};   // 星期倒數 {birth, end, text}：自己在畫面上填，不寫在程式碼裡
   d.memos ||= []; d.nextMemo ||= 1;
   d.money ||= moneySeed(); d.money.goals ||= []; d.money.items ||= []; d.money.res ||= [];
@@ -817,8 +854,15 @@ function todayStr(){ return fmt(new Date()); }
 function addDays(s,n){ const [y,m,d]=s.split('-').map(Number); return fmt(new Date(y,m-1,d+n)); }
 function dayNum(s){ const [y,m,d]=s.split('-').map(Number); return Math.round(Date.UTC(y,m-1,d)/864e5); }
 function dateOfDay(n){ const d=new Date(n*864e5); return d.getUTCFullYear()+'-'+pad(d.getUTCMonth()+1)+'-'+pad(d.getUTCDate()); }
-function idx(date,slot){ return dayNum(date)*4+slot; }          // 全域的區塊編號
-function nowSlot(){ const h=new Date().getHours()+new Date().getMinutes()/60; return SLOT_END_HOUR.findIndex(e=>h<e); }
+function NS(){ return db.slots.length; }                       // 一天幾個區塊
+function idx(date,slot){ return dayNum(date)*NS()+slot; }       // 全域的區塊編號
+function nowSlot(){ const h=new Date().getHours()+new Date().getMinutes()/60, i=db.slots.findIndex(x=>h<x.e); return i<0 ? NS() : i; }   // 今天的都過了 = 明天第一個
+const hm = h => Math.floor(h)+(h%1 ? ':'+pad(Math.round(h%1*60)) : '');
+const sName = i => hm(db.slots[i].s)+'–'+hm(db.slots[i].e);
+const sIcon = i => { const h=db.slots[i].s; return h<11 ? 'sunrise' : h<14 ? 'sun' : h<18 ? 'sunset' : 'moon'; };
+const slotH = i => db.slots[i].e-db.slots[i].s;                 // 這個區塊幾小時
+const dayH = () => db.slots.reduce((a,x)=>a+x.e-x.s,0);
+function hoursTo(i){ const s=i%NS(); return (i-s)/NS()*dayH() + db.slots.slice(0,s).reduce((a,x)=>a+x.e-x.s,0); }   // 編號 i 之前總共幾小時（相減用）
 function nowIdx(){ return idx(todayStr(), nowSlot()); }
 const WD = '日一二三四五六';
 function label(s){ const [y,m,d]=s.split('-').map(Number); return m+'/'+d+' ('+WD[new Date(y,m-1,d).getDay()]+')'; }
@@ -844,19 +888,19 @@ function occursOn(ev, date){
 function evLen(ev){ return Math.max(1, ev.len||1); }
 // 這一格 i 屬於事件哪一次（回傳那一次開始的區塊編號），不屬於就回傳 null
 function occStart(ev, i){
-  for(let k=0;k<evLen(ev);k++){ const j=i-k; if(((j%4)+4)%4===ev.slot && occursOn(ev, dateOfDay(Math.floor(j/4)))) return j; }
+  for(let k=0;k<evLen(ev);k++){ const j=i-k; if(((j%NS())+NS())%NS()===ev.slot && occursOn(ev, dateOfDay(Math.floor(j/NS())))) return j; }
   return null;
 }
 function eventsAt(date, slot){ const i=idx(date,slot); return db.events.filter(ev=>occStart(ev,i)!=null); }
-function idxText(i){ return label(dateOfDay(Math.floor(i/4)))+' '+SLOTS[i%4]; }
+function idxText(i){ return label(dateOfDay(Math.floor(i/NS())))+' '+sName(i%NS()); }
 // 事件「下一次」發生的時間（給 deadline 用）；已經結束就回傳最後一次
 function nextOcc(ev){
   const now=nowIdx();
   if((ev.rep||'none')==='none') return {date:ev.date, slot:ev.slot};
-  const start=Math.max(dayNum(ev.date), Math.floor(now/4));
+  const start=Math.max(dayNum(ev.date), Math.floor(now/NS()));
   const stop=ev.until ? dayNum(ev.until) : start+800;
   for(let d=start; d<=stop; d++){ const ds=dateOfDay(d); if(occursOn(ev,ds) && idx(ds,ev.slot)>=now) return {date:ds, slot:ev.slot}; }
-  for(let d=Math.min(stop, Math.floor(now/4)); d>=dayNum(ev.date); d--){ const ds=dateOfDay(d); if(occursOn(ev,ds)) return {date:ds, slot:ev.slot}; }
+  for(let d=Math.min(stop, Math.floor(now/NS())); d>=dayNum(ev.date); d--){ const ds=dateOfDay(d); if(occursOn(ev,ds)) return {date:ds, slot:ev.slot}; }
   return {date:ev.date, slot:ev.slot};
 }
 function evById(id){ return db.events.find(e=>e.id===id); }
@@ -864,7 +908,7 @@ function evById(id){ return db.events.find(e=>e.id===id); }
 const isRep = ev => (ev.rep||'none')!=='none';
 function showOcc(ev){   // 還沒過時間、也還沒勾完成的最近一次；沒有就回傳 null
   const now=nowIdx(), L=evLen(ev), done=ev.doneOcc||[];
-  const start=Math.max(dayNum(ev.date), Math.floor((now-L+1)/4));
+  const start=Math.max(dayNum(ev.date), Math.floor((now-L+1)/NS()));
   const stop=ev.until ? dayNum(ev.until) : start+800;
   for(let d=start; d<=stop; d++){ const ds=dateOfDay(d); if(occursOn(ev,ds) && idx(ds,ev.slot)+L-1>=now && !done.includes(ds)) return {date:ds, slot:ev.slot}; }
   return null;
@@ -872,7 +916,7 @@ function showOcc(ev){   // 還沒過時間、也還沒勾完成的最近一次�
 function evDone(ev){ return !!ev.done || (isRep(ev) && !showOcc(ev)); }
 function occDone(ev, j){   // j = 那一次開始的區塊編號
   if(!isRep(ev)) return !!ev.done;
-  return !!ev.done || (ev.doneOcc||[]).includes(dateOfDay(Math.floor(j/4))) || j+evLen(ev)-1 < nowIdx();
+  return !!ev.done || (ev.doneOcc||[]).includes(dateOfDay(Math.floor(j/NS()))) || j+evLen(ev)-1 < nowIdx();
 }
 function evEnded(ev){ const n=nextOcc(ev); return idx(n.date,n.slot)+evLen(ev)-1 < nowIdx(); }
 function repText(ev){ return (ev.rep&&ev.rep!=='none') ? REPEATS[ev.rep]+(ev.until?' → '+label(ev.until):'') : ''; }
@@ -913,7 +957,7 @@ function dependsOn(b, a){   // b 直接或間接要等 a 做完
 function startOf(t){
   const p = parentOf(t); if(p) return startOf(p);
   let at=-Infinity, why='';
-  if(t.afterAt){ const j=idx(t.afterAt.date, t.afterAt.slot); if(j>at){ at=j; why='要等到 '+label(t.afterAt.date)+' '+SLOTS[t.afterAt.slot]; } }
+  if(t.afterAt){ const j=idx(t.afterAt.date, t.afterAt.slot); if(j>at){ at=j; why='要等到 '+label(t.afterAt.date)+' '+sName(t.afterAt.slot); } }
   for(const a of t.afterEvs||[]){ const ev=evById(a.id); if(!ev) continue; const j=idx(a.date, ev.slot)+evLen(ev); if(j>at){ at=j; why='要等「'+ev.name+'」（'+label(a.date)+'）結束'; } }
   return {at, why};
 }
@@ -927,7 +971,7 @@ function workLeft(t){   // 還需要多少（不管 deadline）
 function latestStart(end, need){
   if(need==null || need<=EPS) return end;
   const now=nowIdx(); let acc=0;
-  for(let i=end-1; i>=now; i--){ acc += slotCap(dateOfDay(Math.floor(i/4)), i%4); if(acc>=need-EPS) return i; }
+  for(let i=end-1; i>=now; i--){ acc += slotCap(dateOfDay(Math.floor(i/NS())), i%NS()); if(acc>=need-EPS) return i; }
   return Math.min(end, now);
 }
 let effCache = new Map(), effSaved, effNow;
@@ -961,12 +1005,12 @@ function clearFutureOf(id){
   if(typeof plan!=='undefined' && plan) for(const k in plan) if(plan[k]===id) delete plan[k];
 }
 function removeTask(key,id){ const a=cellTasks(key).filter(x=>x!==id); if(a.length) db.assign[key]=a; else delete db.assign[key]; }
-// 事件佔掉時段的比例（預設 1 = 整段），剩下的才分給這格的任務平分
-function slotCap(date,slot){ return Math.max(0, 1 - eventsAt(date,slot).reduce((a,e)=>a+(e.cost??1),0)); }
+// 這格還有幾小時：事件佔掉時段的比例（預設 1 = 整段），剩下的才分給這格的任務平分
+function slotCap(date,slot){ return slotH(slot)*Math.max(0, 1 - eventsAt(date,slot).reduce((a,e)=>a+(e.cost??1),0)); }
 function shareOf(key){ const n=cellTasks(key).length; if(!n) return 0; const [d,s]=key.split('|'); return slotCap(d,+s)/n; }
 // 任務 t 在第 i 格還能用多少：已經排它 → 它的份；空格 → 事件剩下的；被別的任務佔了 → 0
 function freeFor(t,i){
-  const date=dateOfDay(Math.floor(i/4)), slot=i%4, key=date+'|'+slot, ts=cellTasks(key), ids=t.parent!=null ? [t.id, t.parent] : idsOf(t);   // milestone：排給任務本身的格子也能用
+  const date=dateOfDay(Math.floor(i/NS())), slot=i%NS(), key=date+'|'+slot, ts=cellTasks(key), ids=t.parent!=null ? [t.id, t.parent] : idsOf(t);   // milestone：排給任務本身的格子也能用
   const mine=ts.filter(id=>ids.includes(id)).length;
   if(mine) return shareOf(key)*mine;
   return ts.length ? 0 : slotCap(date,slot);
@@ -995,7 +1039,7 @@ function stats(t){
   const r = {spent, past, remaining, total:null, free:null, scheduled, overdue:false, bad:false};
   const end = dlEnd(t);
   if(end==null) return r;
-  r.total = Math.max(0, end-now);
+  r.total = Math.max(0, hoursTo(end)-hoursTo(now));
   r.free = 0;
   for(let i=Math.max(now, startOf(t).at);i<end;i++) r.free += freeFor(t,i);   // 開始時間之前的不算
   r.overdue = end<=now;
@@ -1091,7 +1135,6 @@ const ICONS = {
   repeat:'<path d="M4 11V9a3 3 0 0 1 3-3h12M16 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',
 };
 function icon(n,sz){ sz=sz||15; return '<svg viewBox="0 0 24 24" width="'+sz+'" height="'+sz+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICONS[n]+'</svg>'; }
-const SLOT_ICONS = ['sunrise','sun','sunset','moon'];
 document.querySelectorAll('i[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i));
 function setBtn(el, ic, tip){ el.innerHTML=icon(ic); el.title=tip+(el.dataset.key?' ('+el.dataset.key+')':''); }
 function metaItem(ic, val, tip, alert, soft){
@@ -1132,13 +1175,13 @@ function renderGrid(){
     }
     readyAt[t.id] = {at, msg:[so.at>now?so.why:'', open.length?'要先做完「'+open.map(tn).join('、')+'」':''].filter(Boolean).join('；')};
   }
-  let h = '<colgroup><col class="c-date">'+SLOTS.map(()=>'<col>').join('')+'</colgroup><thead><tr><th></th>'+SLOTS.map((s,i)=>'<th title="'+s+'">'+icon(SLOT_ICONS[i],17)+'</th>').join('')+'</tr></thead><tbody>';
+  let h = '<colgroup><col class="c-date">'+db.slots.map(()=>'<col>').join('')+'</colgroup><thead title="調整時間區塊"><tr><th>'+icon('sliders',15)+'</th>'+db.slots.map((s,i)=>'<th>'+icon(sIcon(i),15)+'<span>'+sName(i)+'</span></th>').join('')+'</tr></thead><tbody>';
   for(let d=0; d<rangeDays; d++){
     const date = addDays(rangeStart,d);
     const [y,m,dd] = date.split('-').map(Number);
     const mon = new Date(y,m-1,dd).getDay()===1;
     h += '<tr class="'+(date===today?'today':'')+(mon?' mon':'')+'"><td class="date">'+label(date)+'</td>';
-    for(let s=0;s<4;s++){
+    for(let s=0;s<NS();s++){
       const key=date+'|'+s, i=idx(date,s), cls=(i<now?' past':'')+(i===now?' now':'');
       const evs = eventsAt(date,s);
       const ts = cellTasks(key).map(id=>byId[id]).filter(x=>x && !(x.done && i>now));   // 完成的任務不出現在之後的格子
@@ -1170,6 +1213,7 @@ function renderGrid(){
     h += '</tr>';
   }
   gridEl.innerHTML = h+'</tbody>';
+  gridEl.classList.toggle('dense', NS()>5); gridEl.style.minWidth = NS()>5 ? 58+NS()*52+'px' : '';   // 區塊很多時縮緊，太窄就左右捲
   if(cellClip) for(const k of cellClip.cells||[cellClip.key]) gridEl.querySelector('td[data-key="'+k+'"]')?.classList.add('copied');
   $('clipBar').hidden = !cellClip;
   markSel();
@@ -1196,9 +1240,9 @@ function copyCell(key){
 function pasteCell(key){
   if(!cellClip || key===cellClip.key) return;
   const [date, sl] = key.split('|'), slot = +sl;
-  if(cellClip.sel){   // 選取的一批：貼的那格 = 左上角，相對位置不變（超出「晚」的不貼）
+  if(cellClip.sel){   // 選取的一批：貼的那格 = 左上角，相對位置不變（超出最後一個區塊的不貼）
     const pasted=[];
-    for(const x of cellClip.sel){ const ns=slot+x.ds; if(ns>3 || !db.tasks.some(t=>t.id===x.id && !t.done)) continue; const k=dateOfDay(dayNum(date)+x.dd)+'|'+ns; addTask(k, x.id); pasted.push(k+'|'+x.id); }
+    for(const x of cellClip.sel){ const ns=slot+x.ds; if(ns>=NS() || !db.tasks.some(t=>t.id===x.id && !t.done)) continue; const k=dateOfDay(dayNum(date)+x.dd)+'|'+ns; addTask(k, x.id); pasted.push(k+'|'+x.id); }
     sel=new Set(pasted); save(); render(); return;
   }
   for(const id of cellClip.tasks) if(db.tasks.some(t=>t.id===id && !t.done)) addTask(key, id);
@@ -1254,20 +1298,20 @@ function moveCur(dir, shift){
   let d, s;
   if(cur){ [d,s]=cur.split('|'); s=+s;
     if(dir==='ArrowUp') d=addDays(d,-1); else if(dir==='ArrowDown') d=addDays(d,1);
-    else if(dir==='ArrowLeft') s=Math.max(0,s-1); else s=Math.min(3,s+1);
-  } else { const n=nowIdx(); d=dateOfDay(Math.floor(n/4)); s=n%4; }
+    else if(dir==='ArrowLeft') s=Math.max(0,s-1); else s=Math.min(NS()-1,s+1);
+  } else { const n=nowIdx(); d=dateOfDay(Math.floor(n/NS())); s=n%NS(); }
   cur = d+'|'+s;
   if(shift && anchor) sel=new Set(rectItems(anchor, cur)); else { anchor=cur; sel=new Set(cellItems(cur)); }
   ensureCell(d, s); markSel();
 }
-// 整批平移：抓的那格 from → 放的那格 to，每個任務都移一樣的天數、區塊數；超出早～晚就不行
+// 整批平移：抓的那格 from → 放的那格 to，每個任務都移一樣的天數、區塊數；超出一天的範圍就不行
 function selTargets(from, to){
   const [fd,fs]=from.split('|'), [tdd,ts]=to.split('|'), dd=dayNum(tdd)-dayNum(fd), ds=+ts-+fs, out=[];
-  for(const it of sel){ const [d,s,id]=it.split('|'), ns=+s+ds; if(ns<0||ns>3) return null; out.push({src:d+'|'+s, id:+id, dst:dateOfDay(dayNum(d)+dd)+'|'+ns}); }
+  for(const it of sel){ const [d,s,id]=it.split('|'), ns=+s+ds; if(ns<0||ns>=NS()) return null; out.push({src:d+'|'+s, id:+id, dst:dateOfDay(dayNum(d)+dd)+'|'+ns}); }
   return out;
 }
 const shiftKey = (k, from, to)=>{ if(!k) return k; const [fd,fs]=from.split('|'), [tdd,ts]=to.split('|'), [d,s]=k.split('|');
-  return dateOfDay(dayNum(d)+dayNum(tdd)-dayNum(fd))+'|'+Math.max(0,Math.min(3,+s+(+ts)-(+fs))); };
+  return dateOfDay(dayNum(d)+dayNum(tdd)-dayNum(fd))+'|'+Math.max(0,Math.min(NS()-1,+s+(+ts)-(+fs))); };
 
 // 滑鼠拉框：從沒選到的地方按下去拖；從已選的任務按下去 = 原生拖曳（整批移動）
 gridEl.addEventListener('mousedown', e=>{
@@ -1340,7 +1384,7 @@ function cellMenu(key, td){
         (inCell.some(t=>!t.done) || evs.some(ev=>occStart(ev, idx(date,slot))===idx(date,slot)) ? '<option value="copy">⧉ 複製這格</option>' : '')
       + (cellClip && cellClip.key!==key ? '<option value="paste">⎘ 貼到這格</option>' : '')));
   const dsel = document.createElement('select'); dsel.innerHTML = html;
-  if(isMob() || !td){ td?.classList.add('menu-open'); openCellMenu(dsel, td, label(date)+' '+SLOTS[slot]); }   // 手機：格子內容留著，選單從下面滑上來
+  if(isMob() || !td){ td?.classList.add('menu-open'); openCellMenu(dsel, td, label(date)+' '+sName(slot)); }   // 手機：格子內容留著，選單從下面滑上來
   else { td.innerHTML = ''; td.appendChild(dsel); dsel.focus(); try{ dsel.showPicker(); }catch(err){} }
   dsel.onchange = ()=>{
     const [v, eid] = dsel.value.split(':'), ev = evById(+eid);
@@ -1355,7 +1399,7 @@ function cellMenu(key, td){
     if(v==='evnew'){ needPanel('b'); showTab('paneEvents'); showForm(); resetEvForm(); $('eDate').value=date; $('eSlot').value=slot; $('eName').focus(); renderGrid(); return; }
     if(v==='evedit'){ showTab('paneEvents'); fillEvForm(ev); renderGrid(); return; }
     if(v==='fav'){ const f=db.favs[+eid]; if(f) db.events.push({id:db.nextEv++, skip:[], name:f.name, date, slot, len:f.len||1, rep:'none', until:null, cost:f.cost??1, ico:f.ico||null, short:f.short||null}); }
-    else if(v==='evskip'){ const j=occStart(ev, idx(date,slot)); (ev.skip ||= []).push(j!=null ? dateOfDay(Math.floor(j/4)) : date); }
+    else if(v==='evskip'){ const j=occStart(ev, idx(date,slot)); (ev.skip ||= []).push(j!=null ? dateOfDay(Math.floor(j/NS())) : date); }
     else if(v==='evdel'){ if(!deleteEvent(ev)){ renderGrid(); return; } }
     else if(v==='add') addTask(key, +eid);
     else if(v==='rm') removeTask(key, +eid);
@@ -1434,7 +1478,7 @@ gridEl.addEventListener('drop', e=>{
     const [fd, fs] = g.from.split('|'), fi=idx(fd,+fs), j=occStart(ev, fi) ?? fi;
     const ni = idx(date,slot) - (fi - j);     // 抓的是第幾格，放下時也對齊那一格
     if(ni===j) return;
-    const ne=moveEvent(ev, dateOfDay(Math.floor(j/4)), dateOfDay(Math.floor(ni/4)), ni%4);
+    const ne=moveEvent(ev, dateOfDay(Math.floor(j/NS())), dateOfDay(Math.floor(ni/NS())), ni%NS());
     const late=db.tasks.filter(t=>t.dlEv===ne.id && !t.done && lateCells(t));
     if(late.length) warn='deadline 移動後，'+late.map(t=>'「'+esc(t.name)+'」').join('')+' 有格子排在 deadline 之後';
   }
@@ -1503,28 +1547,28 @@ function allGroups(){ return [...new Set(db.tasks.flatMap(t=>t.groups))].sort();
 function dlHtml(t){
   const d=dlOf(t); if(!d) return '—';
   const ev = t.dlEv && evById(t.dlEv);
-  return (ev? esc(ev.name)+' <small>' : '')+label(d.date)+' '+SLOTS[d.slot]+(ev?'</small>':'');
+  return (ev? esc(ev.name)+' <small>' : '')+label(d.date)+' '+sName(d.slot)+(ev?'</small>':'');
 }
 
 /* 還沒排進時間表的需要量，畫成一格一格（最後一格照小數部分亮一截），可拖到時間表 */
 function renderBlocks(){
   $('blkEvs').innerHTML = '<span class="favlbl" title="最愛事件：拖到時間表（在事件分頁按愛心加入）">'+icon('heart',13)+'</span>'
     + db.favs.map((f,i)=>'<span class="chip bfav" draggable="true" data-bfav="'+i+'" title="'+esc(f.name)+'">'+icon(f.ico&&ICONS[f.ico]?f.ico:'sign',13)+esc(f.short||f.name)+'</span>').join('');
-  let h='';
+  const B=dayH()/NS(); let h='';   // 一格 = 平均一個區塊的時數
   for(const t of sortTasks(db.tasks.filter(t=>!t.done && !hasMs(t)))){
     const st=stats(t), col='var('+LEVEL_COLORS[t.level]+')', d=dlOf(t);
     const need = st.remaining==null ? null : st.remaining - st.scheduled;
     if(need!=null && need<=EPS) continue;
     let tiles='';
     if(need==null) tiles='<span class="blk q" draggable="true" data-blk="'+t.id+'" style="border-color:'+col+'" title="沒有預估"></span>';
-    else for(let k=0;k<Math.ceil(need-EPS);k++){
-      const pc=Math.round(Math.min(1,need-k)*100);
+    else for(let k=0;k<Math.ceil(need/B-EPS);k++){
+      const pc=Math.round(Math.min(1,need/B-k)*100);
       tiles+='<span class="blk" draggable="true" data-blk="'+t.id+'" style="background:linear-gradient(to right,'+col+' '+pc+'%,transparent '+pc+'%);border-color:'+col+'"></span>';
     }
     const dev = t.dlEv && evById(t.dlEv);
     h += '<div class="brow'+(st.bad?' bad':'')+'"><span class="bname" data-nav="t'+t.id+'" style="box-shadow:inset 3px 0 0 '+col+'" title="'+esc(tn(t))
-      + (need!=null?' · 還沒排 '+fmtN(need):'')+(st.bad?' · 時間不夠':'')+'">'+(t.parent!=null ? cellLabel(parentOf(t))+' › '+esc(t.short||t.name) : cellLabel(t))+'</span>'
-      + (d ? '<span class="bdl'+(st.overdue?' over':'')+'" data-cell="'+d.date+'|'+d.slot+'" title="Deadline'+(dev?'：'+esc(dev.name):'')+'（點一下跳到時間表）">'+icon(dev?'sign':'flag',12)+label(d.date)+' '+SLOTS[d.slot]+'</span>'
+      + (need!=null?' · 還沒排 '+fmtN(need)+' 小時':'')+(st.bad?' · 時間不夠':'')+'">'+(t.parent!=null ? cellLabel(parentOf(t))+' › '+esc(t.short||t.name) : cellLabel(t))+'</span>'
+      + (d ? '<span class="bdl'+(st.overdue?' over':'')+'" data-cell="'+d.date+'|'+d.slot+'" title="Deadline'+(dev?'：'+esc(dev.name):'')+'（點一下跳到時間表）">'+icon(dev?'sign':'flag',12)+label(d.date)+' '+sName(d.slot)+'</span>'
            : '<span class="bdl none" title="沒有 deadline">—</span>')
       + '<span class="blks">'+tiles+'</span></div>';
   }
@@ -1552,13 +1596,13 @@ function depMeta(t){
   let h = '';
   const open = openPrereqs(t);
   const so = startOf(t);
-  if(so.at>nowIdx()){ const d=dateOfDay(Math.floor(so.at/4)), sl=so.at%4;
-    h += '<span class="mi dlj" data-cell="'+d+'|'+sl+'" title="'+esc(so.why)+'才能做（點一下跳到時間表）">'+icon('lock')+'<b>'+label(d)+' '+SLOTS[sl]+'</b><small>起</small></span>'; }
+  if(so.at>nowIdx()){ const d=dateOfDay(Math.floor(so.at/NS())), sl=so.at%NS();
+    h += '<span class="mi dlj" data-cell="'+d+'|'+sl+'" title="'+esc(so.why)+'才能做（點一下跳到時間表）">'+icon('lock')+'<b>'+label(d)+' '+sName(sl)+'</b><small>起</small></span>'; }
   if(open.length) h += '<span class="mi dep" title="要先完成：'+esc(open.map(tn).join('、'))+'（點名字看那個任務）">'+icon('lock')+names(open)+'</span>';
   const e = effDl(t), own = ownEnd(t);
   if(e.by && (own==null || e.end<own)){
-    const d=dateOfDay(Math.floor(e.end/4)), sl=e.end%4;
-    h += '<span class="mi dlj'+(e.end<=nowIdx()?' alert':'')+'" data-cell="'+d+'|'+sl+'" title="要在這之前做完，「'+esc(e.by.name)+'」才來得及（點一下跳到時間表）">'+icon('link')+'<b>'+label(d)+' '+SLOTS[sl]+'</b></span>';
+    const d=dateOfDay(Math.floor(e.end/NS())), sl=e.end%NS();
+    h += '<span class="mi dlj'+(e.end<=nowIdx()?' alert':'')+'" data-cell="'+d+'|'+sl+'" title="要在這之前做完，「'+esc(e.by.name)+'」才來得及（點一下跳到時間表）">'+icon('link')+'<b>'+label(d)+' '+sName(sl)+'</b></span>';
   }
   const next = dependents(t).filter(b=>!b.done);
   if(next.length) h += '<span class="mi dep" title="做完這個才能做：'+esc(next.map(tn).join('、'))+'（點名字看那個任務）">'+icon('toend')+names(next)+'</span>';
@@ -1577,7 +1621,7 @@ function msHtml(p, ms, open, allStats){
     if(open){
       h += '<div class="ms" id="t'+m.id+'" draggable="true" data-ms="'+m.id+'" title="拖曳：換順序，或拖到時間表"><span class="msk grip">'+icon('grip',12)+'</span>'
         + '<input class="msname" data-mf="name" data-id="'+m.id+'" value="'+esc(m.name)+'" title="名字">'
-        + '<input class="msest" type="number" min="0" step="any" data-mf="est" data-id="'+m.id+'" value="'+(m.est??'')+'" placeholder="—" title="預估幾個區塊">'
+        + '<input class="msest" type="number" min="0" step="any" data-mf="est" data-id="'+m.id+'" value="'+(m.est??'')+'" placeholder="h" title="預估幾小時">'
         + '<button class="ib" data-act="msup" data-id="'+m.id+'" title="往前移"'+(k && prev.done===m.done?'':' disabled')+'>'+icon('chevu')+'</button>'
         + '<button class="ib" data-act="msdel" data-id="'+m.id+'" title="刪除這個 milestone">'+icon('trash')+'</button></div>';
       return;
@@ -1590,9 +1634,9 @@ function msHtml(p, ms, open, allStats){
       + '<input type="checkbox" data-act="msdone" data-id="'+m.id+'"'+(m.done?' checked':'')+(canToggle?'':' disabled')+' title="'+esc(tip)+'">'
       + '<span class="msn">'+esc(m.name)+'</span>'
       + (lock ? '<span class="mi" title="'+esc(tip)+'">'+icon('lock',13)+'</span>' : '')
-      + (m.done ? '' : m.est!=null ? metaItem('pin', fmtN(st.scheduled)+'<small>/'+fmtN(st.remaining)+'</small>', '已排進時間表 / 還需', false, st.remaining>EPS && st.scheduled<st.remaining-EPS)
-                 : st.scheduled>EPS ? metaItem('pin', fmtN(st.scheduled), '已排進時間表') : '')
-      + (!m.done && st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 個區塊">−'+fmtN(st.remaining-st.free)+'</span>' : '')
+      + (m.done ? '' : m.est!=null ? metaItem('pin', fmtN(st.scheduled)+'<small>/'+fmtN(st.remaining)+'h</small>', '已排進時間表 / 還需', false, st.remaining>EPS && st.scheduled<st.remaining-EPS)
+                 : st.scheduled>EPS ? metaItem('pin', fmtN(st.scheduled)+'<small>h</small>', '已排進時間表') : '')
+      + (!m.done && st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 小時">−'+fmtN(st.remaining-st.free)+'h</span>' : '')
       + '</div>';
   });
   if(open) h += '<div class="ms add"><span class="msk">'+icon('plus',12)+'</span><input data-msadd="'+p.id+'" placeholder="新 milestone ⏎" title="打名字按 Enter，加在最後面"></div>';
@@ -1673,12 +1717,12 @@ function renderTasks(){
                  : metaItem('flag', dlHtml(t), 'Deadline', false))
       + depMeta(t)
       + (ms.length ? '<button type="button" class="mi msf" data-act="msfold" data-id="'+t.id+'" title="'+esc((msFold.has(t.id)?'展開':'收合')+' milestone'+(curMs(t)?'｜現在：'+curMs(t).name:''))+'">'+icon(msFold.has(t.id)?'chevr':'chevd',12)+icon('diamond')+'<b>'+ms.filter(m=>m.done).length+'<small>/'+ms.length+'</small></b></button>' : '')
-      + metaItem('clock', fmtN(st.spent), '已花 = 建立時填的 '+fmtN(t.spent)+' + 時間表上已過去的 '+fmtN(st.past))
-      + (estOf(t)!=null ? metaItem('hourglass', fmtN(estOf(t)), hasMs(t)?'預估總共（milestone 加總）':'預估總共') : '')
-      + (st.total!=null ? metaItem('calendar', fmtN(st.free)+'<small>/'+st.total+'</small>', '到 deadline 可安排 / 剩下的區塊', st.bad) : '')
-      + metaItem('pin', fmtN(st.scheduled)+(st.remaining>EPS?'<small>/'+fmtN(st.remaining)+'</small>':''), '已排進時間表 / 還需', false, !t.done && st.remaining>EPS && st.scheduled<st.remaining-EPS)
+      + metaItem('clock', fmtN(st.spent)+'<small>h</small>', '已花 = 建立時填的 '+fmtN(t.spent)+' + 時間表上已過去的 '+fmtN(st.past))
+      + (estOf(t)!=null ? metaItem('hourglass', fmtN(estOf(t))+'<small>h</small>', hasMs(t)?'預估總共（milestone 加總）':'預估總共') : '')
+      + (st.total!=null ? metaItem('calendar', fmtN(st.free)+'<small>/'+fmtN(st.total)+'h</small>', '到 deadline 可安排 / 剩下的小時', st.bad) : '')
+      + metaItem('pin', fmtN(st.scheduled)+(st.remaining>EPS?'<small>/'+fmtN(st.remaining)+'h</small>':'<small>h</small>'), '已排進時間表 / 還需', false, !t.done && st.remaining>EPS && st.scheduled<st.remaining-EPS)
       + (t.done ? '' : st.overdue && (st.remaining==null||st.remaining>EPS) ? '<span class="tag" title="過期">'+icon('flag',12)+'</span>'
-         : st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 個區塊">−'+fmtN(st.remaining-st.free)+'</span>' : '')
+         : st.bad ? '<span class="tag" title="缺 '+fmtN(st.remaining-st.free)+' 小時">−'+fmtN(st.remaining-st.free)+'h</span>' : '')
       + '</div>' + (msOpen || (ms.length && !msFold.has(t.id)) ? msHtml(t, ms, msOpen, allStats) : '') + '</div>';
   }
   for(let l=lastLvl+1;l<LEVELS.length;l++) h+=head(l,true);
@@ -1687,7 +1731,7 @@ function renderTasks(){
   // 全部任務（不受分組篩選影響）的檢查結果
   const allBad = db.tasks.filter(t=>t.parent==null && allStats.get(t).bad);
   $('alerts').className = allBad.length?'show':'';
-  $('alerts').innerHTML = allBad.length ? icon('warn',16)+allBad.map(t=>{const s=allStats.get(t);return '<span class="it" title="還需 '+fmtN(s.remaining)+'，可安排 '+fmtN(s.free)+'"><b>'+esc(t.name)+'</b> −'+fmtN(s.remaining-s.free)+'</span>';}).join('') : '';
+  $('alerts').innerHTML = allBad.length ? icon('warn',16)+allBad.map(t=>{const s=allStats.get(t);return '<span class="it" title="還需 '+fmtN(s.remaining)+' 小時，可安排 '+fmtN(s.free)+' 小時"><b>'+esc(t.name)+'</b> −'+fmtN(s.remaining-s.free)+'h</span>';}).join('') : '';
 }
 
 $('prioChips').addEventListener('click', e=>{
@@ -1721,7 +1765,7 @@ $('showHidden').onclick = ()=>{ showHidden=!showHidden; render(); };
 
 /* 點任務卡片 → 時間表跳到它下一個還沒過的格子；再點就跳下一個（到最後一個後回到第一個） */
 let lastJump = null;
-const QUICK_STEP = 0.25;   // 卡片上 −／+ 一次改多少
+const QUICK_STEP = 0.5;   // 卡片上 −／+ 一次改幾小時
 function jumpToSchedule(id){
   const now = nowIdx();
   const t0 = taskById(id), ids = t0 ? idsOf(t0) : [id];
@@ -1731,7 +1775,7 @@ function jumpToSchedule(id){
   let i = list[0];
   if(lastJump && lastJump.id===id){ const nx = list.find(x=>x>lastJump.i); if(nx!=null) i = nx; }
   lastJump = {id, i};
-  showCell(dateOfDay(Math.floor(i/4)), i%4);
+  showCell(dateOfDay(Math.floor(i/NS())), i%NS());
 }
 // 時間表捲到某一格並閃一下
 function showCell(date, slot){
@@ -1824,7 +1868,7 @@ function renderEvents(){
     const linked = db.tasks.filter(t=>t.dlEv===ev.id && !t.done);
     h += '<div id="e'+ev.id+'" class="ev-item'+(ended?' past':'')+(done?' done':'')+(ev.hide?' hid':'')+'"><input type="checkbox" data-eact="done" data-id="'+ev.id+'"'+(done?' checked':'')+' title="'+(rep?(done?'取消最後勾的那一次':'完成這一次（'+label(n.date)+'）'):'完成')+'">'+icon(evIcon(ev))
       + '<div style="flex:1;min-width:0"><div class="name">'+esc(ev.name)+'</div>'
-      + '<div class="when">'+label(n.date)+' '+SLOTS[n.slot]+(evLen(ev)>1?' → '+idxText(idx(n.date,n.slot)+evLen(ev)-1):'')+(rep?' · '+repText(ev):'')+((ev.cost??1)!==1?' · '+icon('clock',12)+fmtN(ev.cost):'')+'</div></div>'
+      + '<div class="when">'+label(n.date)+' '+sName(n.slot)+(evLen(ev)>1?' → '+idxText(idx(n.date,n.slot)+evLen(ev)-1):'')+(rep?' · '+repText(ev):'')+((ev.cost??1)!==1?' · '+icon('clock',12)+fmtN(ev.cost):'')+'</div></div>'
       + (linked.length?'<span class="mi" title="是這些任務的 deadline：'+esc(linked.map(t=>t.name).join('、'))+'">'+icon('flag')+'<b>'+linked.length+'</b></span>':'')
       + '<span class="btns"><button class="ib fav'+(favIndex(ev.name)>=0?' on':'')+'" data-eact="fav" data-id="'+ev.id+'" title="'+(favIndex(ev.name)>=0?'移出最愛':'加入最愛')+'">'+icon('heart')+'</button>'
       + '<button class="ib" data-eact="hide" data-id="'+ev.id+'" title="'+(ev.hide?'取消隱藏':'在這裡隱藏（時間表還是看得到）')+'">'+icon(ev.hide?'eye':'eyeoff')+'</button>'
@@ -1835,7 +1879,7 @@ function renderEvents(){
   if(favOnly) db.favs.forEach((f,i)=>{
     const occ = items.filter(x=>x.ev.name===f.name && (showDone || !x.done));
     const times = occ.map(({ev,n,ended})=>'<span class="wchip'+(ended?' past':'')+'" data-eact="edit" data-id="'+ev.id+'" title="編輯這一個'+(repText(ev)?'（'+repText(ev)+'）':'')+'">'
-      + (ev.rep&&ev.rep!=='none'?icon('repeat',12):'')+label(n.date)+' '+SLOTS[n.slot]+(evLen(ev)>1?' → '+idxText(idx(n.date,n.slot)+evLen(ev)-1):'')
+      + (ev.rep&&ev.rep!=='none'?icon('repeat',12):'')+label(n.date)+' '+sName(n.slot)+(evLen(ev)>1?' → '+idxText(idx(n.date,n.slot)+evLen(ev)-1):'')
       + '<button type="button" data-eact="del" data-id="'+ev.id+'" title="刪除這一個">×</button></span>').join('');
     h += '<div class="ev-item favtpl" draggable="true" data-fav="'+i+'" title="拖到時間表，或點一下用它新增">'+icon(f.ico&&ICONS[f.ico]?f.ico:'sign')
       + '<div style="flex:1;min-width:0"><div class="name">'+esc(f.name)+'</div>'+(times?'<div class="wchips">'+times+'</div>':'')+'</div>'
@@ -2000,9 +2044,19 @@ document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab
 
 /* ===== 任務表單 ===== */
 $('fLevel').innerHTML = LEVELS.map((l,i)=>'<option value="'+i+'"'+(i===2?' selected':'')+'>'+l+'</option>').join('');
-const slotOpts = SLOTS.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('');
-$('fSlot').innerHTML = slotOpts; $('eSlot').innerHTML = slotOpts; $('eEndSlot').innerHTML = '<option value="">—</option>'+slotOpts;
-$('fSlot').value = 3;
+// 區塊換了（自己調、復原、同步）→ 表單的時段選單跟著換，時間表上的選取和複製也清掉
+let slotSig = null;
+function syncSlotOpts(){
+  const sig = JSON.stringify(db.slots); if(sig===slotSig) return;
+  const opts = db.slots.map((s,i)=>'<option value="'+i+'">'+sName(i)+'</option>').join('');
+  for(const [id, def] of [['fSlot',NS()-1],['eSlot',0],['eEndSlot','']]){
+    const el=$(id), v=$({fSlot:'fDate',eSlot:'eDate',eEndSlot:'eEndDate'}[id]).value ? el.value : ''; el.innerHTML = (id==='eEndSlot' ? '<option value="">—</option>' : '')+opts;
+    el.value = slotSig && v!=='' && +v<NS() ? v : def;
+  }
+  if(slotSig){ if(formAfterAt) formAfterAt.slot = Math.min(formAfterAt.slot, NS()-1); sel=new Set(); cur=anchor=null; cellClip=null; }
+  slotSig = sig;
+}
+syncSlotOpts();
 $('eRep').innerHTML = Object.entries(REPEATS).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
 
 /* Deadline 事件：可搜尋的選單 */
@@ -2021,7 +2075,7 @@ function dlMatches(){
   const q = $('fDlEvText').value.trim().toLowerCase();
   const cur = evById(+$('fDlEv').value);
   const all = q && !(cur && cur.name.toLowerCase()===q);   // 剛選好時顯示全部
-  return [null, ...dlChoices.filter(ev=>{ if(!all) return true; const n=nextOcc(ev); return (ev.name+' '+label(n.date)+' '+SLOTS[n.slot]).toLowerCase().includes(q); })];
+  return [null, ...dlChoices.filter(ev=>{ if(!all) return true; const n=nextOcc(ev); return (ev.name+' '+label(n.date)+' '+sName(n.slot)).toLowerCase().includes(q); })];
 }
 function renderDlList(){
   const items = dlMatches(); dlHi = Math.min(dlHi, items.length-1);
@@ -2029,7 +2083,7 @@ function renderDlList(){
     const cls = 'opt'+(i===dlHi?' hi':'');
     if(!ev) return '<span class="'+cls+'" data-ev="">'+icon('calendar',13)+'自訂</span>';
     const n=nextOcc(ev), rep=ev.rep&&ev.rep!=='none';
-    return '<span class="'+cls+'" data-ev="'+ev.id+'">'+icon(rep?'repeat':'sign',13)+esc(ev.name)+'<small>'+label(n.date)+' '+SLOTS[n.slot]+'</small></span>';
+    return '<span class="'+cls+'" data-ev="'+ev.id+'">'+icon(rep?'repeat':'sign',13)+esc(ev.name)+'<small>'+label(n.date)+' '+sName(n.slot)+'</small></span>';
   }).join('');
   $('dlList').hidden = false;
 }
@@ -2054,7 +2108,7 @@ function fillForm(t){
   fillDlEvOptions(t.dlEv);
   $('fId').value=t.id; $('fName').value=t.name; $('fLevel').value=t.level;
   $('fDlEv').value = t.dlEv && evById(t.dlEv) ? t.dlEv : '';
-  $('fDate').value=t.dl?t.dl.date:''; $('fSlot').value=t.dl?t.dl.slot:3;
+  $('fDate').value=t.dl?t.dl.date:''; $('fSlot').value=t.dl?t.dl.slot:NS()-1;
   syncDlInputs();
   $('fSpent').value=fmtN(stats(t).spent); $('fEst').value=fmtN(estOf(t));
   $('fSpent').disabled = $('fEst').disabled = hasMs(t);   // 有 milestone：已花／預估是 milestone 加總，在卡片上改 formGroups=[...t.groups]; renderFormGroups(); setIco('f', t.ico||''); $('fShort').value=t.short||'';
@@ -2063,7 +2117,7 @@ function fillForm(t){
 }
 function resetForm(){
   $('form').reset(); $('fId').value=''; $('fSpent').disabled = $('fEst').disabled = false; formAfter=[]; formAfterEvs=[]; formAfterAt=null; renderFormAfter();
-  formGroups=[]; closeNewGroup(); renderFormGroups(); setIco('f', ''); $('fIcoPop').hidden=true; $('fLevel').value=2; $('fSlot').value=3;
+  formGroups=[]; closeNewGroup(); renderFormGroups(); setIco('f', ''); $('fIcoPop').hidden=true; $('fLevel').value=2; $('fSlot').value=NS()-1;
   fillDlEvOptions(); $('fDlEv').value=''; syncDlInputs();
   setBtn($('fSubmit'),'plus','新增'); $('fCancel').hidden=true;
 }
@@ -2088,13 +2142,13 @@ function renderFormAfter(){
   formAfterEvs = formAfterEvs.filter(x=>evById(x.id));
   $('fAfterChips').innerHTML = formAfter.map((id,i)=>'<span class="g" title="這個任務做完之後">'+icon('lock',11)+esc(tn(taskById(id)))+'<button type="button" data-rm="t:'+i+'" title="移除">×</button></span>').join('')
     + formAfterEvs.map((x,i)=>'<span class="g" title="這個事件結束之後">'+icon('sign',11)+esc(evById(x.id).name)+' <small>'+label(x.date)+'</small><button type="button" data-rm="e:'+i+'" title="移除">×</button></span>').join('')
-    + (formAfterAt ? '<span class="g at" title="這個時間之後">'+icon('clock',11)+'<input type="date" data-atf="date" value="'+formAfterAt.date+'"><select data-atf="slot">'+SLOTS.map((x,i)=>'<option value="'+i+'"'+(i===formAfterAt.slot?' selected':'')+'>'+x+'</option>').join('')+'</select><button type="button" data-rm="at" title="移除">×</button></span>' : '');
+    + (formAfterAt ? '<span class="g at" title="這個時間之後">'+icon('clock',11)+'<input type="date" data-atf="date" value="'+formAfterAt.date+'"><select data-atf="slot">'+db.slots.map((x,i)=>'<option value="'+i+'"'+(i===formAfterAt.slot?' selected':'')+'>'+sName(i)+'</option>').join('')+'</select><button type="button" data-rm="at" title="移除">×</button></span>' : '');
   const opts = sortTasks(db.tasks.filter(x=>!x.done && x.id!==self && x.parent!==self && !formAfter.includes(x.id) && !(me && dependsOn(x, me))));
   const evs = db.events.filter(ev=>!evEnded(ev) && !formAfterEvs.some(x=>x.id===ev.id)).map(ev=>({ev, n:nextOcc(ev)})).sort((a,b)=>idx(a.n.date,a.n.slot)-idx(b.n.date,b.n.slot));
   const any = formAfter.length || formAfterEvs.length || formAfterAt;
   $('fAfterSel').innerHTML = '<option value="">'+(any?'＋':'＋ 前置（任務／事件／時間之後才能做）')+'</option>'
     + (opts.length ? '<optgroup label="任務做完之後">'+opts.map(x=>'<option value="t:'+x.id+'">'+LEVELS[x.level]+'｜'+esc(tn(x))+'</option>').join('')+'</optgroup>' : '')
-    + (evs.length ? '<optgroup label="事件結束之後">'+evs.map(({ev,n})=>'<option value="e:'+ev.id+'">'+esc(ev.name)+'　'+label(n.date)+' '+SLOTS[n.slot]+'</option>').join('')+'</optgroup>' : '')
+    + (evs.length ? '<optgroup label="事件結束之後">'+evs.map(({ev,n})=>'<option value="e:'+ev.id+'">'+esc(ev.name)+'　'+label(n.date)+' '+sName(n.slot)+'</option>').join('')+'</optgroup>' : '')
     + (formAfterAt ? '' : '<optgroup label="時間"><option value="at">某個時間之後…</option></optgroup>');
 }
 $('fAfterSel').onchange = e=>{
@@ -2181,7 +2235,7 @@ let evLenFill = 1;   // 從最愛帶入的長度，等開始時間填好再算�
 function setEvEnd(L){
   if(L<=1 || !$('eDate').value){ $('eEndDate').value=''; $('eEndSlot').value=''; return; }
   const e=idx($('eDate').value, +$('eSlot').value)+L-1;
-  $('eEndDate').value=dateOfDay(Math.floor(e/4)); $('eEndSlot').value=e%4;
+  $('eEndDate').value=dateOfDay(Math.floor(e/NS())); $('eEndSlot').value=e%NS();
 }
 for(const id of ['eDate','eSlot']) $(id).addEventListener('change', ()=>{ if(evLenFill>1 && !$('eEndDate').value){ setEvEnd(evLenFill); } });
 function resetEvForm(){ evLenFill=1; $('evForm').reset(); $('eId').value=''; setIco('e',''); $('eIcoPop').hidden=true; $('eSlot').value=0; $('eRep').value='none'; syncUntil(); setBtn($('eSubmit'),'plus','新增'); $('eCancel').hidden=true; }
@@ -2591,7 +2645,7 @@ $('money').addEventListener('click', e=>{
 /* ===== 推薦現在要做的事 ===== */
 let recLast = null;
 function recommendList(){
-  const now = nowIdx(), date = dateOfDay(Math.floor(now/4)), slot = now%4;
+  const now = nowIdx(), date = dateOfDay(Math.floor(now/NS())), slot = now%NS();
   const ck = date+'|'+slot, cur = db.tasks.find(t=>cellTasks(ck).includes(t.id) && !t.done);
   const first = cur && shareOf(ck)>EPS ? cur : null;   // 這格本來就排了就先推它
   const c = db.tasks.filter(t=>!t.done && !hasMs(t) && !(t.parent!=null && openPrereqs(t).length)).map(t=>({t, st:stats(t)})).filter(x=>x.st.remaining==null || x.st.remaining>0);
@@ -2622,8 +2676,8 @@ $('recBtn').onclick = ()=>{
 /* ===== 自動排定：先預覽，按 ✓ 才存 ===== */
 let plan = null;
 // 從現在開始，把空的格子（沒事件、沒排任務）分給有 deadline、還缺時間的任務。
-// 盡量分散：同一天已經排比較少次的優先；同一件事一天最多 MAX_PER_DAY 次，除非不這樣就趕不上 deadline。
-const MAX_PER_DAY = 2;
+// 盡量分散：同一天已經排比較少的優先；同一件事一天最多排一天的 MAX_DAY_SHARE（至少一格），除非不這樣就趕不上 deadline。
+const MAX_DAY_SHARE = 0.5;
 function makePlan(randomize){
   const now = nowIdx(), res = {};
   const cand = db.tasks.filter(t=>!t.done && !hasMs(t) && t.est!=null && dlEnd(t)!=null && dlEnd(t)>now)
@@ -2641,23 +2695,24 @@ function makePlan(randomize){
   const ready = (c,i)=> i>=startOf(c.t).at && openPrereqs(c.t).every(a=> leftOf(a)<=EPS && (lastAt[a.id]??-1) < i);
   const maxEnd = Math.max(...cand.map(c=>c.end));
   // 每格還能給任務的量（沒排任務的格子＝事件剩下的部分）+ 前綴和：free(a,b) = [a,b) 之間的總量
-  const capAt = i=>{ const d=dateOfDay(Math.floor(i/4)), sl=i%4; return cellTasks(d+'|'+sl).length ? 0 : slotCap(d,sl); };
+  const capAt = i=>{ const d=dateOfDay(Math.floor(i/NS())), sl=i%NS(); return cellTasks(d+'|'+sl).length ? 0 : slotCap(d,sl); };
   const pre = [0]; for(let i=now;i<maxEnd;i++) pre.push(pre[pre.length-1] + capAt(i));
   const free = (a,b)=> a>=b ? 0 : pre[Math.min(b,maxEnd)-now] - pre[Math.max(a,now)-now];
   // 這一格之後（i+1 起）照 deadline 先後檢查：前 k 個任務的需求總和 ≤ 它們 deadline 前的空格數
   const feasible = i=>{ let cum=0; for(const c of [...cand].filter(c=>c.need>EPS).sort((x,y)=>x.end-y.end)){ cum+=c.need; if(cum > free(i+1, c.end)+EPS) return false; } return true; };
-  // 每個任務每天已經有幾格（原本排的 + 這次建議的）
+  // 每個任務每天已經有幾小時（原本排的 + 這次建議的）
   const perDay = {};
-  for(const k in db.assign){ const d=k.split('|')[0]; for(const id of cellTasks(k)) perDay[id+'|'+d]=(perDay[id+'|'+d]||0)+1; }
+  for(const k in db.assign){ const d=k.split('|')[0]; for(const id of cellTasks(k)) perDay[id+'|'+d]=(perDay[id+'|'+d]||0)+shareOf(k); }
   const cnt = (c,d)=> perDay[c.t.id+'|'+d]||0;
   for(let i=now; i<maxEnd; i++){
     if(cand.every(c=>c.need<=EPS)) break;
     const cap = capAt(i); if(cap<=EPS) continue;
-    const date = dateOfDay(Math.floor(i/4));
+    const date = dateOfDay(Math.floor(i/NS()));
     const live = cand.filter(c=>c.need>EPS && c.end>i && ready(c,i)); if(!live.length) continue;
     const tie = (x,y)=> randomize ? x.r-y.r : (x.end-y.end || x.t.level-y.t.level || (x.t.order??0)-(y.t.order??0));
     const pref = live.slice().sort((x,y)=> cnt(x,date)-cnt(y,date) || tie(x,y));
-    const options = [...pref.filter(c=>cnt(c,date)<MAX_PER_DAY), 'skip', ...pref.filter(c=>cnt(c,date)>=MAX_PER_DAY)];
+    const fits = c=>{ const n=cnt(c,date); return n<=EPS || n+cap<=dayH()*MAX_DAY_SHARE+EPS; };
+    const options = [...pref.filter(fits), 'skip', ...pref.filter(c=>!fits(c))];
     let pick = null;
     for(const o of options){
       if(o==='skip'){ if(feasible(i)){ pick='skip'; break; } continue; }
@@ -2666,8 +2721,8 @@ function makePlan(randomize){
     }
     if(!pick) pick = live.slice().sort((x,y)=>x.end-y.end || x.t.level-y.t.level)[0];   // 怎樣都趕不上：先給 deadline 最早的
     if(pick==='skip') continue;
-    res[date+'|'+(i%4)] = pick.t.id; pick.need -= cap; lastAt[pick.t.id] = i; if(pick.t.parent!=null) lastAt[pick.t.parent] = i;
-    perDay[pick.t.id+'|'+date] = cnt(pick,date)+1;
+    res[date+'|'+(i%NS())] = pick.t.id; pick.need -= cap; lastAt[pick.t.id] = i; if(pick.t.parent!=null) lastAt[pick.t.parent] = i;
+    perDay[pick.t.id+'|'+date] = cnt(pick,date)+cap;
   }
   return res;
 }
@@ -2691,6 +2746,82 @@ $('planSave').onclick = ()=>{
   plan = null; showPlanBar(); save(); render();
 };
 $('planCancel').onclick = ()=>{ plan = null; showPlanBar(); renderGrid(); };
+
+/* ===== 調整一天的時間區塊 =====
+   改的時候先存在 slotDraft，按 ✓ 才套用；排好的格子、事件、deadline 照時間對到新的區塊 */
+let slotDraft = null;
+function renderSlotRows(){
+  const L = slotDraft, opt = (a,b,v)=>{ let h=''; for(let x=a; x<=b; x+=.5) h+='<option value="'+x+'"'+(x===v?' selected':'')+'>'+hm(x)+(x%1?'':':00')+'</option>'; return h; };
+  $('slotRows').innerHTML = L.map((x,i)=>{
+    const p=L[i-1], n=L[i+1];
+    return '<div class="slotrow"><select data-se="s" data-i="'+i+'" title="開始">'+opt(p?p.s+.5:0, x.e-.5, x.s)+'</select>–<select data-se="e" data-i="'+i+'" title="結束">'+opt(x.s+.5, n?n.e-.5:24, x.e)+'</select>'
+      + '<b>'+fmtN(x.e-x.s)+'h</b>'
+      + '<button class="ib" data-sact="split" data-i="'+i+'" title="切成兩個"'+(x.e-x.s<1 || L.length>=MAX_SLOTS?' disabled':'')+'>'+icon('cols',16)+'</button>'
+      + '<button class="ib" data-sact="del" data-i="'+i+'" title="刪除（這段時間不排事情）"'+(L.length<2?' disabled':'')+'>'+icon('trash',16)+'</button></div>'; }).join('');
+  $('slotAdd').disabled = L.length>=MAX_SLOTS || !slotGap();
+}
+// 還空著的時間裡，可以再加的那一段（先找後面的，最多 2 小時）
+function slotGap(){
+  const L=slotDraft, ends=[0, ...L.map(x=>x.e)], starts=[...L.map(x=>x.s), 24];
+  for(let i=L.length; i>=0; i--) if(starts[i]>ends[i]) return i ? {at:i, s:ends[i], e:Math.min(starts[i], ends[i]+2)} : {at:0, s:Math.max(0, starts[0]-2), e:starts[0]};
+  return null;
+}
+gridEl.addEventListener('click', e=>{ if(!e.target.closest('thead')) return; slotDraft = db.slots.map(x=>({...x})); renderSlotRows(); $('slotPop').hidden=false; });
+$('slotPop').onclick = e=>{ if(e.target.id==='slotPop') $('slotPop').hidden=true; };
+$('slotX').onclick = ()=>{ $('slotPop').hidden=true; };
+$('slotAdd').onclick = ()=>{ const g=slotGap(); if(g) slotDraft.splice(g.at, 0, {s:g.s, e:g.e}); renderSlotRows(); };
+$('slotRows').onchange = e=>{
+  const k=e.target.dataset.se, i=+e.target.dataset.i, L=slotDraft; if(!k) return;
+  const v=+e.target.value, nb = k==='s' ? L[i-1] : L[i+1], ok = k==='s' ? 'e' : 's';   // 緊接著的（或會重疊的）隔壁那個一起動
+  if(nb && (nb[ok]===L[i][k] || (k==='s' ? nb.e>v : nb.s<v))) nb[ok]=v;
+  L[i][k]=v; renderSlotRows();
+  $('slotRows').querySelector('[data-se="'+k+'"][data-i="'+i+'"]').focus();
+};
+$('slotRows').onclick = e=>{
+  const b=e.target.closest('[data-sact]'); if(!b) return;
+  const i=+b.dataset.i, x=slotDraft[i];
+  if(b.dataset.sact==='del') slotDraft.splice(i,1);
+  else { const m=x.s+Math.round(x.e-x.s)/2; slotDraft.splice(i, 1, {s:x.s, e:m}, {s:m, e:x.e}); }
+  renderSlotRows();
+};
+$('slotOk').onclick = ()=>{ $('slotPop').hidden=true; applySlots(slotDraft); };
+function applySlots(nu){
+  const old = db.slots, oN = old.length, nN = nu.length;
+  if(JSON.stringify(old)===JSON.stringify(nu)) return;
+  const over = (a,b)=>Math.max(0, Math.min(a.e,b.e)-Math.max(a.s,b.s));
+  // 舊的第 i 個 → 新的哪幾個：重疊超過一半（比較短的那個）就算；都沒有就取重疊最多、再來最近的
+  const map = old.map(a=>{
+    const l = nu.map((b,j)=>j).filter(j=>over(a,nu[j]) > Math.min(a.e-a.s, nu[j].e-nu[j].s)/2);
+    if(l.length) return l;
+    const mid = b=>Math.abs((a.s+a.e)-(b.s+b.e));
+    return [nu.map((b,j)=>j).sort((x,y)=>over(a,nu[y])-over(a,nu[x]) || mid(nu[x])-mid(nu[y]))[0]];
+  });
+  // 時間點（deadline、某個時間之後）→ 開始時間最接近的
+  const near = old.map(a=>nu.map((b,j)=>j).sort((x,y)=>Math.abs(nu[x].s-a.s)-Math.abs(nu[y].s-a.s) || x-y)[0]);
+  const sheets = [db, ...db.sheets.map(x=>x.data).filter(Boolean)], today = todayStr();
+  // 今天以前的格子只是換欄位顯示：記住每個任務已花的時數，換完補回差額，不讓它變
+  const pastOf = d=>{ const m={}; for(const k in d.assign){ const [dt,s]=k.split('|'), ts=d.assign[k]; if(dt<today) for(const id of ts) m[id]=(m[id]||0)+slotCap(dt,+s)/ts.length; } return m; };
+  const before = sheets.map(pastOf);
+  const hrs = (S, slot, len)=>{ let h=0; for(let k=0;k<len;k++){ const x=S[(slot+k)%S.length]; h+=x.e-x.s; } return h; };
+  for(const ev of db.events){
+    const L=evLen(ev), end=ev.slot+L-1, h0=hrs(old, ev.slot, L), s=map[ev.slot][0];
+    const len=Math.max(1, Math.floor(end/oN)*nN + map[end%oN].at(-1) - s + 1);
+    ev.cost = Math.min(1, (ev.cost??1)*h0/hrs(nu, s, len));   // 佔掉的時數盡量不變
+    ev.slot=s; ev.len=len;
+  }
+  for(const f of db.favs) if((f.len||1)>1) f.len = Math.max(1, Math.round(f.len*nN/oN));
+  for(const d of sheets){
+    const a={};
+    for(const k in d.assign){ const [dt,s]=k.split('|'); for(const j of map[+s]||[]){ const l=(a[dt+'|'+j] ||= []); for(const id of d.assign[k]) if(!l.includes(id)) l.push(id); } }
+    d.assign=a;
+    for(const t of d.tasks){ if(t.dl) t.dl.slot = near[t.dl.slot]??0; if(t.afterAt) t.afterAt.slot = near[t.afterAt.slot]??0; }
+  }
+  db.slots = nu.map(x=>({...x}));
+  sheets.forEach((d,i)=>{ const after=pastOf(d); for(const t of d.tasks){ const df=(before[i][t.id]||0)-(after[t.id]||0); if(Math.abs(df)>EPS) t.spent = Math.round(((t.spent||0)+df)*1e6)/1e6; } });
+  if(plan){ plan=null; showPlanBar(); }
+  resetForm(); resetEvForm();
+  save(); render();
+}
 
 /* ===== 導覽、匯出入 ===== */
 $('today').onclick=scrollToToday;
@@ -2776,6 +2907,7 @@ $('importFile').onchange=async e=>{
 };
 
 function render(){
+  syncSlotOpts();
   renderFormAfter(); updateSheetBtn();
   renderGrid(); renderTasks(); renderEvents(); updHideBtn(); renderBlocks(); renderMoney(); renderMemo(); renderLife(); dvRefresh();
   if(!$('fId').value){ const v=$('fDlEv').value; fillDlEvOptions(); $('fDlEv').value = evById(+v) ? v : ''; syncDlInputs(); }
@@ -2837,6 +2969,7 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape'){
     if(!$('keysPop').hidden){ toggleKeys(); document.activeElement?.blur(); return; }
     if(!$('setPop').hidden){ toggleSet(); return; }
+    if(!$('slotPop').hidden){ $('slotPop').hidden=true; return; }
     if(layout.page==='memo'){ if(memoOpen!=null) memoBack(); return; }
     if(layout.page) return;
     if(sel.size){ deleteSel(); return; }   // 時間表上選到的任務 → 從格子移除
@@ -2848,6 +2981,7 @@ document.addEventListener('keydown', e=>{
     if(!$('planBar').hidden){ $('planCancel').click(); return; }
     return;
   }
+  if(!$('slotPop').hidden) return;
   if(e.ctrlKey||e.metaKey||e.altKey || e.isComposing) return;
   if(e.target.closest && e.target.closest('input,textarea,select,.rt')) return;
   const k = e.key.length===1 ? e.key.toUpperCase() : e.key;
@@ -3052,7 +3186,7 @@ function cellInfoHTML(date, s){
 let peekT=0;
 function showPeek(key){
   const [d,s]=key.split('|');
-  $('peek').innerHTML='<div class="pk-h">'+icon(SLOT_ICONS[+s],15)+esc(label(d)+' '+SLOTS[+s])+'</div>'+cellInfoHTML(d,+s);
+  $('peek').innerHTML='<div class="pk-h">'+icon(sIcon(+s),15)+esc(label(d)+' '+sName(+s))+'</div>'+cellInfoHTML(d,+s);
   $('peek').hidden=false; navigator.vibrate?.(10);
   clearTimeout(peekT); peekT=setTimeout(hidePeek, 5000);
 }
@@ -3067,10 +3201,10 @@ const DV_MORE = 14;
 function dayHTML(date){
   const now=nowIdx(), today=todayStr(), [y,m,d]=date.split('-').map(Number), mon=new Date(y,m-1,d).getDay()===1;
   let h='<div class="dv-day'+(mon?' mon':'')+'" data-date="'+date+'"><div class="dv-dh'+(date===today?' today':date<today?' past':'')+'">'+esc(label(date))+(date===today?' · 今天':'')+'</div>';
-  for(let s=0;s<4;s++){
+  for(let s=0;s<NS();s++){
     const i=idx(date,s), cap=slotCap(date,s), info=cellInfoHTML(date,s), empty=info.includes('pk-empty');
     h+='<button type="button" class="dv-slot'+(i===now?' now':i<now?' past':'')+(empty?' empty':'')+'" data-slot="'+s+'" title="點一下打開這格的選單">'
-      + '<div class="dv-sh">'+icon(SLOT_ICONS[s],16)+SLOTS[s]+(i===now?' · 現在':'')+(cap<1?'<span class="cap" title="事件佔掉後剩下的時間">'+icon('clock',13)+' '+fmtN(cap)+'</span>':'')+'</div>'
+      + '<div class="dv-sh">'+icon(sIcon(s),16)+sName(s)+(i===now?' · 現在':'')+(cap<slotH(s)-EPS?'<span class="cap" title="事件佔掉後剩下的時間">'+icon('clock',13)+' '+fmtN(cap)+'h</span>':'')+'</div>'
       + (empty?'':info)+'</button>';
   }
   return h+'</div>';
@@ -3292,7 +3426,7 @@ $('trash').addEventListener('drop', e=>{
   if(k==='ev'){
     const ev=evById(g.id); if(!ev) return;
     const [fd,fs]=g.from.split('|'), j=occStart(ev, idx(fd,+fs)) ?? idx(fd,+fs);
-    if(isRep(ev)){ (ev.skip ||= []).push(dateOfDay(Math.floor(j/4))); save(); render(); toast(icon('trash',15)+' 刪除「'+esc(ev.name)+'」這一次'); }
+    if(isRep(ev)){ (ev.skip ||= []).push(dateOfDay(Math.floor(j/NS()))); save(); render(); toast(icon('trash',15)+' 刪除「'+esc(ev.name)+'」這一次'); }
     else if(deleteEvent(ev)){ save(); render(); toast(icon('trash',15)+' 刪除「'+esc(ev.name)+'」'); }
   }
 });
