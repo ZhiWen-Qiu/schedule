@@ -2775,8 +2775,8 @@ $('slotX').onclick = ()=>{ $('slotPop').hidden=true; };
 $('slotAdd').onclick = ()=>{ const g=slotGap(); if(g) slotDraft.splice(g.at, 0, {s:g.s, e:g.e}); renderSlotRows(); };
 $('slotRows').onchange = e=>{
   const k=e.target.dataset.se, i=+e.target.dataset.i, L=slotDraft; if(!k) return;
-  const v=+e.target.value, nb = k==='s' ? L[i-1] : L[i+1], ok = k==='s' ? 'e' : 's';   // 緊接著的（或會重疊的）隔壁那個一起動
-  if(nb && (nb[ok]===L[i][k] || (k==='s' ? nb.e>v : nb.s<v))) nb[ok]=v;
+  const v=+e.target.value, nb = k==='s' ? L[i-1] : L[i+1], ok = k==='s' ? 'e' : 's';   // 中間可以空著；會重疊才把隔壁推開，所以一定從早到晚
+  if(nb && (k==='s' ? nb.e>v : nb.s<v)) nb[ok]=v;
   L[i][k]=v; renderSlotRows();
   $('slotRows').querySelector('[data-se="'+k+'"][data-i="'+i+'"]').focus();
 };
