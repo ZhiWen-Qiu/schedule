@@ -86,9 +86,13 @@ body.mob #lifeBtn{padding:4px 0}
 .rt{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;cursor:text;font-size:15px;line-height:1.8;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .rt:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .rt.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
-.ln{position:relative;padding-left:calc(var(--d)*1.9em)}
-.ln[data-m]{padding-left:calc((var(--d) + 1)*1.9em)}
-.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.9em + .2em);color:var(--muted);white-space:nowrap}
+.ln{position:relative;padding-left:calc(var(--d)*1.8rem)}
+.ln[data-m]{padding-left:calc((var(--d) + 1)*1.8rem)}
+.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.8rem + .2rem);color:var(--muted);white-space:nowrap}
+.ln[data-h]{font-weight:700;line-height:1.5}
+.ln[data-h="1"]{font-size:1.6em}
+.ln[data-h="2"]{font-size:1.25em}
+.ln[data-h]:not(:first-child){margin-top:.35em}
 .lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
 .lk:hover{text-decoration-color:currentColor}
 .lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
@@ -649,7 +653,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
   <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
 </div><div class="lifetxt">
-  <div class="lhead"><button class="ib" id="lifeDed" title="往外一層 (Shift+Tab)"><i data-i="outdent"></i></button><button class="ib" id="lifeInd" title="往內一層 (Tab)"><i data-i="indent"></i></button><span class="spacer"></span><button class="ib" id="lifeIn" title="讀入文字檔（接在後面）"><i data-i="upload"></i></button><button class="ib" id="lifeOut" title="存成文字檔"><i data-i="download"></i></button></div>
+  <div class="lhead"><button class="ib" id="lifeHead" title="標題：大 → 中 → 一般（也可以在行首打 # 或 ##）"><i data-i="heading"></i></button><button class="ib" id="lifeDed" title="往外一層 (Shift+Tab)"><i data-i="outdent"></i></button><button class="ib" id="lifeInd" title="往內一層 (Tab)"><i data-i="indent"></i></button><span class="spacer"></span><button class="ib" id="lifeIn" title="讀入文字檔（接在後面）"><i data-i="upload"></i></button><button class="ib" id="lifeOut" title="存成文字檔"><i data-i="download"></i></button></div>
   <div id="lifeText"></div>
   <input type="file" id="lifeFile" accept=".txt,.md,text/plain" hidden>
 </div></div>
@@ -1105,6 +1109,7 @@ const ICONS = {
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
   indent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
+  heading:'<path d="M6 5v14M18 5v14M6 12h12"/>',
   outdent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
   history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
@@ -2411,7 +2416,7 @@ function lifeFlush(){
   save();
 }
 $('lifeText').addEventListener('blur', lifeFlush);
-for(const [id, d] of [['lifeDed',-1],['lifeInd',1]]){ $(id).onpointerdown = e=>e.preventDefault(); $(id).onclick = ()=>lifeRt.indent(d); }   // 按按鈕時游標留在原地
+for(const [id, fn] of [['lifeHead',()=>lifeRt.heading()],['lifeDed',()=>lifeRt.indent(-1)],['lifeInd',()=>lifeRt.indent(1)]]){ $(id).onpointerdown = e=>e.preventDefault(); $(id).onclick = fn; }   // 按按鈕時游標留在原地
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') lifeFlush(); });
 window.addEventListener('pagehide', lifeFlush);
 $('lifeIn').onclick = ()=>$('lifeFile').click();
