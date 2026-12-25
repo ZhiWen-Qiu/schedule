@@ -67,9 +67,9 @@ body.autohead header:hover,body.autohead header:has(:focus-visible){transform:no
 #lifeBtn b{font-size:12px;line-height:1.2}
 #lifeBtn b:empty{display:none}
 body.mob #lifeBtn{padding:4px 0}
-#life{flex:1;min-height:0;overflow:auto;padding:24px 16px;display:flex}
+#life{flex:1;min-height:0;padding:12px 16px;display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr);gap:24px}
 #life[hidden]{display:none}
-.lifebox{display:flex;flex-direction:column;gap:18px;width:100%;max-width:420px;margin:auto}
+.lifebox{display:flex;flex-direction:column;gap:18px;width:100%;max-width:420px;margin:auto;min-width:0}
 .lifenum{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--accent)}
 .lifenum svg{width:36px;height:36px}
 .lifenum b{font-size:88px;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -80,6 +80,22 @@ body.mob #lifeBtn{padding:4px 0}
 .lifebox .lrow{display:flex;align-items:center;gap:10px;color:var(--muted)}
 .lifebox .lrow input{flex:1;color:var(--text)}
 .lifebox [hidden]{display:none}
+.lifetxt{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:0}
+.lifetxt .lhead{display:flex;justify-content:flex-end;gap:4px}
+/* 文字和網址混在一起的編輯區（richtext.js） */
+.rt{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;cursor:text;font-size:15px;line-height:1.8;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.rt:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.rt.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
+.ln{position:relative;padding-left:calc(var(--d)*1.9em)}
+.ln[data-m]{padding-left:calc((var(--d) + 1)*1.9em)}
+.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.9em + .2em);color:var(--muted);white-space:nowrap}
+.lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
+.lk:hover{text-decoration-color:currentColor}
+.lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
+.lk i:hover{color:var(--text);opacity:1}
+.lk svg{vertical-align:-1px;pointer-events:none}
+.lkpop{position:fixed;z-index:56;display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 16px));padding:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.lkpop div{display:flex;gap:4px}
 .setbox{display:flex;flex-direction:column;gap:10px;font-size:14px;min-width:260px}
 .srow{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text)}
 #memo{flex:1;min-height:0;overflow:auto;padding:12px 16px}
@@ -433,6 +449,9 @@ body.mob main[data-mv="a"]>section:last-of-type,body.mob main[data-mv="b"]>secti
 body.mob section{padding:8px;border-radius:8px}
 body.mob #alerts{margin:6px 6px 0}
 body.mob #money,body.mob #memo,body.mob #life{padding:8px}
+body.mob #life{display:block;overflow:auto}
+body.mob .lifebox{padding:16px 8px 20px;margin:0 auto}
+body.mob .rt{overflow:visible;min-height:50vh;padding:12px 14px;font-size:16px}
 body.mob #toast{bottom:calc(70px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);border-radius:14px}
 body.mob input,body.mob select,body.mob textarea{font-size:16px}   /* 小於 16px 的話 iPhone 一點輸入框就會放大 */
 body.mob .ib{padding:6px}
@@ -559,7 +578,7 @@ body.mob.sw-r :is(#main,#money,#memo,#life){animation:swr .24s ease-out}
 body.tdragging,body.tdragging *{-webkit-user-select:none!important;user-select:none!important}
 body.tdragging header .ptab:not(.on){outline:1px dashed var(--line2);outline-offset:-4px;border-radius:8px}
 /* 打字時把下面的導覽列收起來，畫面比較大 */
-body.mob:has(:is(input:not([type=checkbox]):not([type=date]),textarea):focus) header{display:none}
+body.mob:has(:is(input:not([type=checkbox]):not([type=date]),textarea,.rt):focus) header{display:none}
 /* 新增／編輯表單：從下面滑上來的面板 */
 #sheetBg{display:none}
 body.mob.sheet-open #sheetBg{display:block;position:fixed;inset:0;z-index:54;background:rgba(0,0,0,.45);animation:fadein .2s}
@@ -629,6 +648,10 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <label class="lrow" title="生日"><i data-i="cake"></i><input type="date" id="lifeBirth" min="1900-01-01" max="2999-12-31"></label>
   <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
   <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
+</div><div class="lifetxt">
+  <div class="lhead"><button class="ib" id="lifeDed" title="往外一層 (Shift+Tab)"><i data-i="outdent"></i></button><button class="ib" id="lifeInd" title="往內一層 (Tab)"><i data-i="indent"></i></button><span class="spacer"></span><button class="ib" id="lifeIn" title="讀入文字檔（接在後面）"><i data-i="upload"></i></button><button class="ib" id="lifeOut" title="存成文字檔"><i data-i="download"></i></button></div>
+  <div id="lifeText"></div>
+  <input type="file" id="lifeFile" accept=".txt,.md,text/plain" hidden>
 </div></div>
 <div id="money" hidden><div class="mwrap" id="mwrap"></div></div>
 <div id="memo" hidden><div class="memowrap" id="memowrap"></div></div>
@@ -707,6 +730,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   </section>
 </main>
 <script src="sync.js"></script>
+<script src="richtext.js"></script>
 <script>
 /* ===== 設定 ===== */
 const LEVELS = ['落後','P0','P1','P2','P3','其他'];
@@ -735,7 +759,7 @@ function load(){
 function normalize(d){
   if(!d || !d.tasks) d = {tasks:[], assign:{}, nextId:1};
   d.events ||= []; d.nextEv ||= 1; d.favs ||= [];
-  d.life ||= {};   // 星期倒數 {birth, end}：自己在畫面上填，不寫在程式碼裡
+  d.life ||= {};   // 星期倒數 {birth, end, text}：自己在畫面上填，不寫在程式碼裡
   d.memos ||= []; d.nextMemo ||= 1;
   d.money ||= moneySeed(); d.money.goals ||= []; d.money.items ||= []; d.money.res ||= [];
   // 好幾份時間表：目前這份的任務和格子放在 d.tasks／d.assign，其他份收在 sheets[i].data
@@ -1080,6 +1104,8 @@ const ICONS = {
   cloudup:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 17v-5M9.8 14.2 12 12l2.2 2.2"/>',
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
+  indent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
+  outdent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
   history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -2376,6 +2402,35 @@ applyHead();
 /* ===== 星期倒數 =====
    資料在 db.life（只存在瀏覽器和自己的 Google Drive） */
 const YEAR_DAYS = 365.2425;
+let lifeTimer = null;   // 右邊的文字：停止打字 0.6 秒後存
+const lifeRt = RichText($('lifeText'), {icon, change(){ clearTimeout(lifeTimer); lifeTimer = setTimeout(lifeFlush, 600); }});
+function lifeFlush(){
+  if(!lifeTimer) return;
+  clearTimeout(lifeTimer); lifeTimer = null;
+  if(lifeRt.value) db.life.text = lifeRt.value; else delete db.life.text;
+  save();
+}
+$('lifeText').addEventListener('blur', lifeFlush);
+for(const [id, d] of [['lifeDed',-1],['lifeInd',1]]){ $(id).onpointerdown = e=>e.preventDefault(); $(id).onclick = ()=>lifeRt.indent(d); }   // 按按鈕時游標留在原地
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') lifeFlush(); });
+window.addEventListener('pagehide', lifeFlush);
+$('lifeIn').onclick = ()=>$('lifeFile').click();
+$('lifeFile').onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  const buf = await f.arrayBuffer(), u8 = new Uint8Array(buf); let t;
+  if(u8[0]===0xFF && u8[1]===0xFE) t = new TextDecoder('utf-16le').decode(buf);
+  else try{ t = new TextDecoder('utf-8', {fatal:true}).decode(buf); }catch(err){ t = new TextDecoder('big5').decode(buf); }   // 舊的記事本檔案是 Big5
+  t = t.replace(/\r\n?/g, '\n').trimEnd(); if(!t) return;
+  lifeFlush();
+  const old = (db.life.text||'').trimEnd();
+  db.life.text = old ? old+'\n\n'+t : t;
+  save(); renderLife();
+};
+$('lifeOut').onclick = ()=>{
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([lifeRt.value], {type:'text/plain;charset=utf-8'}));
+  a.download = 'life-'+todayStr()+'.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1e4);
+};
 function lifeStats(){
   const {birth, end} = db.life, now = dayNum(todayStr());
   const weeks = n => Math.max(0, Math.floor(n/7));
@@ -2395,6 +2450,7 @@ function renderLife(){
   const set = (id, v)=>{ if(document.activeElement!==$(id)) $(id).value = v; };   // 正在打字的那格不要動
   set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
   $('lifeAge').disabled = !db.life.birth;
+  if(!lifeTimer) lifeRt.set(db.life.text||'');   // 還有剛打的字沒存就先不要動
 }
 for(const [id, f] of [['lifeBirth','birth'],['lifeEnd','end']]) $(id).onchange = e=>{
   if(!e.target.validity.valid) return;   // 年份打到一半
@@ -2830,7 +2886,7 @@ document.addEventListener('keydown', e=>{
     return;
   }
   if(e.ctrlKey||e.metaKey||e.altKey || e.isComposing) return;
-  if(e.target.closest && e.target.closest('input,textarea,select')) return;
+  if(e.target.closest && e.target.closest('input,textarea,select,.rt')) return;
   const k = e.key.length===1 ? e.key.toUpperCase() : e.key;
   if(k==='Tab'){   // 不在輸入框裡時，Tab 直接換分頁
     syncMob();     // 保險：先確定現在是電腦版還是手機版排版
@@ -2850,7 +2906,7 @@ document.addEventListener('keydown', e=>{
 });
 document.addEventListener('keydown', e=>{
   if(!(e.ctrlKey||e.metaKey) || e.altKey) return;
-  if(e.target.closest && e.target.closest('input,textarea,select')) return;      // 在輸入框裡就交給瀏覽器
+  if(e.target.closest && e.target.closest('input,textarea,select,.rt')) return;      // 在輸入框裡就交給瀏覽器
   const k = e.key.toLowerCase();
   if(k==='c' && !layout.page && (sel.size || gHover) && !String(getSelection())){ e.preventDefault(); sel.size ? copySel() : copyCell(gHover); return; }
   if(k==='v' && !layout.page && (gHover || cur) && cellClip && !String(getSelection())){ e.preventDefault(); pasteCell(gHover || cur); return; }
@@ -2959,7 +3015,7 @@ const tdrag = {pending:false, active:false};
     tdrag.used=false;
     if(e.touches.length!==1){ reset(); return; }
     const t=e.touches[0]; x=sx=t.clientX; y=sy=t.clientY;
-    if(e.target.closest?.('input:not([type=checkbox]),textarea,select,form.add')) return;
+    if(e.target.closest?.('input:not([type=checkbox]),textarea,select,form.add,.rt')) return;
     const d = findDraggable(x, y); if(!d) return;
     src=d; tdrag.pending=true; clearTimeout(timer); timer=setTimeout(start, HOLD);
   }, {passive:true});
@@ -3300,7 +3356,7 @@ function mobGo(i){
   document.addEventListener('touchstart', e=>{
     ok = isMob() && e.touches.length===1 && !document.body.classList.contains('sheet-open') && $('cellMenu').hidden && $('dayView').hidden
       && !(selMode && e.target.closest?.('#grid'))
-      && !e.target.closest?.('input,textarea,select,.kbox,.popbg,#keysPop,.icopop,.combo-list')
+      && !e.target.closest?.('input,textarea,select,.rt,.lkpop,.kbox,.popbg,#keysPop,.icopop,.combo-list')
       && $('setPop').hidden;
     if(!ok) return;
     sx=e.touches[0].clientX; sy=e.touches[0].clientY; st=Date.now();
@@ -3353,7 +3409,7 @@ if(window.Sync) Sync.init({
   get: ()=>lastSaved ?? JSON.stringify(db),
   apply: applyRemote,
   isEmpty: ()=>!db.tasks.length && !db.events.length && !db.memos.length,
-  typing: ()=>!!document.activeElement?.closest?.('input,textarea,select'),
+  typing: ()=>!!document.activeElement?.closest?.('input,textarea,select,.rt'),
   toast: msg=>toast(icon('cloud',16)+' '+esc(msg)),
   onStatus: updSync,
 });

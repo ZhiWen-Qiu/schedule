@@ -1,4 +1,7 @@
-schedule-import.json
+# 個人資料：匯出、匯入的檔案都不要 commit
+schedule-*.json
+*.txt
+*.pdf
 *.backup.json
 .claude/
 *.local.*
