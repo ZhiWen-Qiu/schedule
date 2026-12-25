@@ -1,7 +1,7 @@
 // 離線也能打開：先試網路（拿到最新版），沒網路才用快取。Google 的請求不經過這裡。
 // cache:'no-cache'：GitHub Pages 讓瀏覽器把檔案快取 10 分鐘，這裡強制每次都跟伺服器確認有沒有新版
-const CACHE = 'schedule-v3';
-const FILES = ['./', 'index.html', 'sync.js', 'richtext.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const CACHE = 'schedule-v4';
+const FILES = ['./', 'index.html', 'backup.js', 'sync.js', 'richtext.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e=>{
   e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f, {cache: 'no-cache'})))).catch(()=>{}));

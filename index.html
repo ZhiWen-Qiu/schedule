@@ -644,6 +644,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <label class="srow deskonly" title="關掉的話工具列會一直顯示"><input type="checkbox" id="setAutoHead">滑鼠移到最左邊才顯示側邊欄</label>
   <hr class="deskonly">
   <button class="sbtn" id="setSync" title="立即同步"></button>
+  <button class="sbtn" id="setCloud" title="每次蓋掉雲端之前自動備份：一天內全留、30 天每天一份、一年每月一份"></button>
   <button class="sbtn" id="setDisc" title="中斷和 Google Drive 的連線（資料留在這台裝置和雲端）"></button>
   <button class="sbtn" id="setBackup" title="還原被同步覆蓋掉的那一份"></button>
   <hr class="mobonly">
@@ -739,6 +740,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     </div>
   </section>
 </main>
+<script src="backup.js"></script>
 <script src="sync.js"></script>
 <script src="richtext.js"></script>
 <script>
@@ -752,6 +754,7 @@ const DEADLINE_SLOT_INCLUSIVE = false;     // deadline 那個區塊本身算不�
 const LOAD_DAYS = 60;                      // 捲到邊緣時一次多載入幾天
 const REPEATS = {none:'不重複', daily:'每天', weekly:'每週', biweekly:'每兩週', monthly:'每月'};
 const KEY = 'schedule.v1';
+const DATA_V = 1;   // 資料格式的版本：改到舊網頁看不懂的程度才加 1（舊資料的轉換寫在 normalize）。雲端、備份、匯出檔都會寫上
 
 /* ===== 資料 ===== */
 let db = load();
@@ -2827,7 +2830,7 @@ function applySlots(nu){
 $('today').onclick=scrollToToday;
 $('export').onclick=()=>{
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,1)],{type:'application/json'}));
+  a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'schedule', v:DATA_V, ...db},null,1)],{type:'application/json'}));
   a.download='schedule-'+todayStr()+'.json'; a.click(); URL.revokeObjectURL(a.href);
 };
 /* ===== 好幾份時間表：複製一整份（任務＋格子），之後可以切換；事件、最愛、備忘錄、錢共用 ===== */
@@ -2901,7 +2904,9 @@ $('import').onclick=()=>$('importFile').click();
 $('importFile').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{ const d=JSON.parse(await f.text()); if(!d.tasks||!d.assign) throw 'format';
-    if(confirm('用這個檔案取代目前所有資料？')){ db=normalize(d); ensureOrder(); save(); render(); } }
+    if(d.v>DATA_V){ alert('這是新版的檔案，請重新整理網頁再匯入'); e.target.value=''; return; }
+    delete d.app; delete d.v;
+    if(confirm('用這個檔案取代目前所有資料？')){ window.Sync?.backupNext(); db=normalize(d); ensureOrder(); save(); render(); } }
   catch(err){ alert('檔案格式不對'); }
   e.target.value='';
 };
@@ -3486,7 +3491,7 @@ function updSync(st, err, dirty){
   b.innerHTML = icon(ic);
   b.title = txt + (st==='error' && err ? '：'+err+'（點一下重試）' : '') + (dirty && st!=='busy' ? '｜有修改還沒同步' : '');
   const on = window.Sync?.connected || st==='ok' || st==='busy';
-  $('setSync').hidden = !on; $('setDisc').hidden = !on;
+  $('setSync').hidden = $('setCloud').hidden = !on; $('setDisc').hidden = !on;
   const bk = window.Sync?.backupInfo();
   $('setBackup').hidden = !bk;
   if(bk){ const d=new Date(bk.at); $('setBackup').innerHTML = icon('history')+'還原備份 <span class="muted">'+esc(bk.from)+'｜'+label(fmt(d))+' '+pad(d.getHours())+':'+pad(d.getMinutes())+'</span>'; }
@@ -3497,6 +3502,8 @@ $('setExport').innerHTML = icon('download')+'匯出 JSON';
 $('setImport').innerHTML = icon('upload')+'匯入 JSON';
 $('clipX').onclick = e=>{ e.stopPropagation(); cellClip=null; renderGrid(); };
 $('syncBtn').onclick = ()=>{ $('syncBtn').blur(); window.Sync?.hasToken() ? Sync.sync() : Sync.connect(); };
+$('setCloud').innerHTML = icon('history')+'雲端備份';
+$('setCloud').onclick = ()=>{ toggleSet(); Sync.openBackups(); };
 $('setSync').onclick = ()=>{ toggleSet(); window.Sync?.hasToken() ? Sync.sync() : Sync.connect(); };
 $('setDisc').onclick = ()=>{ if(confirm('中斷和 Google Drive 的連線？\n資料會留在這台裝置和雲端，之後可以再連。')){ toggleSet(); Sync.disconnect(); } };
 $('setBackup').onclick = ()=>{ toggleSet(); Sync.restoreBackup(); };
@@ -3504,6 +3511,7 @@ $('setExport').onclick = ()=>{ toggleSet(); $('export').click(); };
 $('setImport').onclick = ()=>{ toggleSet(); $('import').click(); };
 if(window.Sync) Sync.init({
   get: ()=>lastSaved ?? JSON.stringify(db),
+  v: DATA_V,
   apply: applyRemote,
   isEmpty: ()=>!db.tasks.length && !db.events.length && !db.memos.length,
   typing: ()=>!!document.activeElement?.closest?.('input,textarea,select,.rt'),

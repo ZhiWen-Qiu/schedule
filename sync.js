@@ -1,6 +1,7 @@
 /* ===== Google Drive 同步 =====
    資料存在 Google Drive 的 appDataFolder（這個 app 專屬的隱藏資料夾，雲端硬碟裡看不到，也碰不到你其他的檔案）
    - 權杖只放在記憶體，大約 1 小時過期；過期或重新開啟後點雲朵按鈕重新連線
+   - 蓋掉雲端之前會自動備份（backup.js）
    - 兩台裝置都改過：採用比較新的那份，另一份存成備份（設定裡可以還原） */
 (function(){
 const CLIENT_ID = '1057163427862-eggopprdrjhfisnkpdpsqjh5i60ju4kb.apps.googleusercontent.com';
@@ -130,6 +131,7 @@ async function api(url, opts){
   if(!r.ok){ const e = new Error('Google Drive 回應 '+r.status); e.status = r.status; throw e; }
   return r;
 }
+const drive = DriveFiles(api), bk = DriveBackup({name: 'schedule', api});
 async function findFile(){
   if(meta.fileId) return;
   const q = encodeURIComponent("name='"+FILE+"' and trashed=false");
@@ -143,15 +145,11 @@ async function download(){
 }
 async function upload(body){
   if(meta.fileId){
+    await bk.guard(meta.fileId, new Blob([body]).size);
     await api(UP+'/files/'+meta.fileId+'?uploadType=media', {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body});
     return;
   }
-  const b = 'sched'+Math.random().toString(36).slice(2);
-  const multi = '--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'
-    + JSON.stringify({name: FILE, parents: ['appDataFolder']}) + '\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'
-    + body + '\r\n--'+b+'--';
-  const r = await api(UP+'/files?uploadType=multipart&fields=id', {method: 'POST', headers: {'Content-Type': 'multipart/related; boundary='+b}, body: multi});
-  meta.fileId = (await r.json()).id; saveMeta();
+  meta.fileId = (await drive.create(FILE, new Blob([body], {type: 'application/json'}), 'application/json')).id; saveMeta();
 }
 
 /* ---- 同步 ---- */
@@ -164,7 +162,7 @@ function applyRemote(remote){
 }
 async function push(localJSON){
   const updated = Math.max(meta.localUpdated || Date.now(), (meta.remoteUpdated || 0) + 1);
-  await upload('{"app":"schedule","v":1,"updated":'+updated+',"data":'+localJSON+'}');
+  await upload('{"app":"schedule","v":'+hooks.v+',"updated":'+updated+',"data":'+localJSON+'}');
   meta.remoteUpdated = updated;
   if(hooks.get() === localJSON) meta.dirty = false; else again = true;   // 上傳途中又改了 → 再傳一次
   saveMeta();
@@ -178,7 +176,8 @@ async function syncOnce(){
   let remote;
   try{ remote = await download(); }
   catch(e){ if(e.status !== 404) throw e; meta.fileId = null; saveMeta(); await push(localJSON); return; }
-  if(!remote || !remote.data || !remote.data.tasks){ await push(localJSON); return; }
+  if(remote && remote.v > hooks.v) throw new Error('雲端是新版的資料，請重新整理網頁');
+  if(!remote || !remote.data || !remote.data.tasks){ if(hooks.isEmpty()) throw new Error('雲端的檔案讀不懂，沒有動它'); bk.force(); await push(localJSON); return; }
   if(remote.updated === meta.remoteUpdated){ if(meta.dirty) await push(localJSON); return; }   // 雲端沒變
 
   // 雲端被別台裝置改過
@@ -209,6 +208,7 @@ async function sync(){
   try{
     rememberAccount();
     do{ again = false; await syncOnce(); } while(again);
+    if(meta.fileId) await bk.guard(meta.fileId);   // 至少要有一份備份
     setState('ok');
   }catch(e){
     if(e.auth) setState('login');
@@ -234,6 +234,19 @@ function restoreBackup(){
   changed();
 }
 
+async function openBackups(){
+  if(!hasToken()){ connect(); return; }
+  await sync();                       // 先把這台還沒上傳的改動存上去
+  bk.open(restoreCloud, '目前的資料會先自動備份，再換成這一份。');
+}
+function restoreCloud(text){
+  const d = JSON.parse(text); if(!d.data || !d.data.tasks) throw new Error('這份備份讀不懂');
+  if(d.v > hooks.v) throw new Error('這是新版的備份，請重新整理網頁');
+  const cur = hooks.get();
+  hooks.apply(JSON.stringify(d.data)); backup(cur, '還原前'); changed();
+  hooks.toast('已還原');
+}
+
 function init(h){
   hooks = h;
   if(redirecting) return;   // 正在跳去 Google，回來會重新載入
@@ -246,6 +259,6 @@ function init(h){
   window.addEventListener('offline', ()=>setState('error', '沒有網路，連上網路後會自動同步'));
 }
 
-window.Sync = {init, changed, connect, disconnect, sync, restoreBackup, backupInfo,
+window.Sync = {init, changed, connect, disconnect, sync, openBackups, backupNext: bk.force, restoreBackup, backupInfo,
   get state(){ return state; }, get connected(){ return !!meta.connected; }, get dirty(){ return !!meta.dirty; }, hasToken};
 })();
