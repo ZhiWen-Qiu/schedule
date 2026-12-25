@@ -80,31 +80,12 @@ body.mob #lifeBtn{padding:4px 0}
 .lifebox .lrow{display:flex;align-items:center;gap:10px;color:var(--muted)}
 .lifebox .lrow input{flex:1;color:var(--text)}
 .lifebox [hidden]{display:none}
-.lifetxt{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:0}
-.lifetxt .lhead{display:flex;justify-content:flex-end;gap:4px}
-/* 文字和網址混在一起的編輯區（richtext.js） */
-.rt{flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;cursor:text;font-size:15px;line-height:1.8;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.rt:focus{outline:2px solid var(--accent);outline-offset:-1px}
-.rt.none .ln:first-child::before{content:"…";color:var(--muted);pointer-events:none;position:absolute}
-.ln{position:relative;padding-left:calc(var(--d)*1.8rem)}
-.ln[data-m]{padding-left:calc((var(--d) + 1)*1.8rem)}
-.ln[data-m]::before{content:attr(data-m);position:absolute;left:calc(var(--d)*1.8rem + .2rem);color:var(--muted);white-space:nowrap}
-.ln[data-h]{font-weight:700;line-height:1.5}
-.ln[data-h="1"]{font-size:1.6em}
-.ln[data-h="2"]{font-size:1.25em}
-.ln[data-h]:not(:first-child){margin-top:.35em}
-.lk{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 40%,transparent);text-underline-offset:3px;cursor:pointer}
-.lk:hover{text-decoration-color:currentColor}
-.lk i{display:inline-block;padding:0 3px;color:var(--muted);opacity:.55}
-.lk i:hover{color:var(--text);opacity:1}
-.lk svg{vertical-align:-1px;pointer-events:none}
-.lkpop{position:fixed;z-index:56;display:flex;flex-direction:column;gap:6px;width:min(320px,calc(100vw - 16px));padding:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
-.lkpop div{display:flex;gap:4px}
 .setbox{display:flex;flex-direction:column;gap:10px;font-size:14px;min-width:260px}
 .srow{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text)}
 #memo{flex:1;min-height:0;overflow:auto;padding:12px 16px}
 #memo[hidden]{display:none}
 .memowrap{max-width:1000px;margin:0 auto}
+.memowrap:has(.medit){height:100%}
 .mcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .mcard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;min-height:110px;display:flex;flex-direction:column;gap:6px}
 .mcard:hover{border-color:var(--accent)}
@@ -112,10 +93,8 @@ body.mob #lifeBtn{padding:4px 0}
 .mcard .mp{color:var(--muted);font-size:13px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;flex:1}
 .mcard .md{color:var(--muted);font-size:11px}
 .mcard.empty{align-items:center;justify-content:center;color:var(--muted);border-style:dashed}
-.medit{display:flex;flex-direction:column;gap:8px;min-height:calc(100vh - 110px)}
+.medit{display:flex;flex-direction:column;gap:8px;height:100%}
 .medit input.mtitle{font-size:20px;font-weight:600;padding:8px 10px;background:var(--panel);border-color:var(--line)}
-.medit textarea{flex:1;min-height:50vh;width:100%;resize:vertical;font:15px/1.7 inherit;font-family:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
-.medit textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
 #money{flex:1;min-height:0;overflow:auto;padding:12px 16px}
 #money[hidden]{display:none}
 .mwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;align-items:start;max-width:1200px;margin:0 auto}
@@ -455,6 +434,8 @@ body.mob #alerts{margin:6px 6px 0}
 body.mob #money,body.mob #memo,body.mob #life{padding:8px}
 body.mob #life{display:block;overflow:auto}
 body.mob .lifebox{padding:16px 8px 20px;margin:0 auto}
+body.mob .medit{height:auto}
+body.mob .rtbar{top:-8px}
 body.mob .rt{overflow:visible;min-height:50vh;padding:12px 14px;font-size:16px}
 body.mob #toast{bottom:calc(70px + env(safe-area-inset-bottom));max-width:calc(100vw - 24px);border-radius:14px}
 body.mob input,body.mob select,body.mob textarea{font-size:16px}   /* 小於 16px 的話 iPhone 一點輸入框就會放大 */
@@ -652,10 +633,6 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <label class="lrow" title="生日"><i data-i="cake"></i><input type="date" id="lifeBirth" min="1900-01-01" max="2999-12-31"></label>
   <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
   <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
-</div><div class="lifetxt">
-  <div class="lhead"><button class="ib" id="lifeHead" title="標題：大 → 中 → 一般（也可以在行首打 # 或 ##）"><i data-i="heading"></i></button><button class="ib" id="lifeDed" title="往外一層 (Shift+Tab)"><i data-i="outdent"></i></button><button class="ib" id="lifeInd" title="往內一層 (Tab)"><i data-i="indent"></i></button><span class="spacer"></span><button class="ib" id="lifeIn" title="讀入文字檔（接在後面）"><i data-i="upload"></i></button><button class="ib" id="lifeOut" title="存成文字檔"><i data-i="download"></i></button></div>
-  <div id="lifeText"></div>
-  <input type="file" id="lifeFile" accept=".txt,.md,text/plain" hidden>
 </div></div>
 <div id="money" hidden><div class="mwrap" id="mwrap"></div></div>
 <div id="memo" hidden><div class="memowrap" id="memowrap"></div></div>
@@ -1108,9 +1085,6 @@ const ICONS = {
   cloudup:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 17v-5M9.8 14.2 12 12l2.2 2.2"/>',
   cloudx:'<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M12 11.5v3M12 16.8v.01"/>',
   cloudoff:'<path d="m2 2 20 20"/><path d="M5.78 5.78A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.31-.19"/><path d="M21.53 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7 7 0 0 0 10 5.07"/>',
-  indent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4 9l3 3-3 3"/>',
-  heading:'<path d="M6 5v14M18 5v14M6 12h12"/>',
-  outdent:'<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9l-3 3 3 3"/>',
   unlink:'<path d="M9 17H7A5 5 0 0 1 7 7M15 7h2a5 5 0 0 1 4 8M8 12h3M2 2l20 20"/>',
   history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   sliders:'<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -2314,12 +2288,22 @@ if(isMob()) layout.hideForm = true;   // 手機打開時表單一律先收起來
 applyFormVis();
 
 /* ===== 備忘錄 ===== */
-let memoOpen = null, memoTimer = null;
+/* ===== 長文字（備忘錄、倒數頁）：停止打字 0.6 秒後存 ===== */
+let docTimer = null;
+function docSoon(){ clearTimeout(docTimer); docTimer = setTimeout(docFlush, 600); }
+function docFlush(){ if(docTimer){ clearTimeout(docTimer); docTimer = null; save(); } }
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') docFlush(); });
+window.addEventListener('pagehide', docFlush);
+
+let memoOpen = null, memoShown = null;
+const memoRt = RichText({change: t=>memoEdit('body', t), file: ()=>curMemo().title || 'memo',
+  onFile(name){ const m = curMemo(); if(!m.title){ memoEdit('title', name.replace(/\.\w+$/, '')); document.querySelector('#memo .mtitle').value = m.title; } }});
 const curMemo = ()=> memoOpen==null ? null : db.memos.find(x=>x.id===memoOpen);
 function memoDate(ts){ const d=new Date(ts||Date.now()); return label(fmt(d))+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 function renderMemo(){
   const w=$('memowrap'), m=curMemo();
-  if(m && $('memo').contains(document.activeElement) && w.querySelector('.medit')) return;   // 正在打字就不要重畫
+  if(m && memoShown===m.id && $('memo').contains(document.activeElement) && w.querySelector('.medit')) return;   // 正在打同一則就不要重畫
+  memoRt.hold(true);   // 拿掉舊畫面時不要再存一次
   if(!m){
     memoOpen=null;
     const list=[...db.memos].sort((a,b)=>(b.updated||0)-(a.updated||0));
@@ -2327,7 +2311,7 @@ function renderMemo(){
       + '<button class="ib" data-memo="new" title="新增備忘錄 (N)">'+icon('plus')+'</button></div>'
       + '<div class="mcards">'+list.map(x=>'<div class="mcard" data-memo="'+x.id+'" title="打開">'
         + '<div class="mt">'+(x.title?esc(x.title):'<span class="muted">（沒有主題）</span>')+'</div>'
-        + '<div class="mp">'+esc((x.body||'').slice(0,300))+'</div><div class="md">'+memoDate(x.updated)+'</div></div>').join('')
+        + '<div class="mp">'+esc(RichText.plain((x.body||'').slice(0,600)).slice(0,300))+'</div><div class="md">'+memoDate(x.updated)+'</div></div>').join('')
       + (list.length?'':'<div class="mcard empty" data-memo="new" title="新增備忘錄">'+icon('plus',22)+'</div>')+'</div>';
     return;
   }
@@ -2335,14 +2319,15 @@ function renderMemo(){
     + '<span class="spacer"></span><span class="md muted" id="memoTime" title="最後修改">'+memoDate(m.updated)+'</span>'
     + '<button class="ib" data-memo="del" title="刪除這個備忘錄">'+icon('trash')+'</button></div>'
     + '<input class="mtitle" data-mf="title" placeholder="主題" value="'+esc(m.title||'')+'">'
-    + '<textarea data-mf="body" placeholder="內容">'+esc(m.body||'')+'</textarea></div>';
+    + '</div>';
+  w.firstElementChild.append(memoRt.box);
+  memoRt.set(m.body||'', memoShown!==m.id); memoShown = m.id; memoRt.hold(false);
 }
-function memoFlush(){ if(memoTimer){ clearTimeout(memoTimer); memoTimer=null; save(); } }
 function memoBack(){
-  memoFlush();
+  document.activeElement?.blur(); docFlush();
   const m=curMemo();
   if(m && !m.title && !m.body){ db.memos.splice(db.memos.indexOf(m),1); save(); }   // 空的就不留
-  memoOpen=null; document.activeElement?.blur(); renderMemo();
+  memoOpen=null; renderMemo();
 }
 function newMemo(){
   const m={id:db.nextMemo++, title:'', body:'', updated:Date.now()};
@@ -2357,15 +2342,15 @@ $('memo').addEventListener('click', e=>{
   else if(a==='del'){
     const m=curMemo(); if(!m) return;
     if((m.title||m.body) && !confirm('刪除「'+(m.title||'這個備忘錄')+'」？')) return;
-    memoFlush(); db.memos.splice(db.memos.indexOf(m),1); save(); memoOpen=null; renderMemo();
+    docFlush(); db.memos.splice(db.memos.indexOf(m),1); save(); memoOpen=null; renderMemo();
   } else { memoOpen=+a; renderMemo(); }
 });
-$('memo').addEventListener('input', e=>{
-  const f=e.target.dataset.mf, m=curMemo(); if(!f || !m) return;
-  m[f]=e.target.value; m.updated=Date.now();
+function memoEdit(f, v){
+  const m=curMemo(); if(!m) return;
+  m[f]=v; m.updated=Date.now(); docSoon();
   if($('memoTime')) $('memoTime').textContent=memoDate(m.updated);
-  clearTimeout(memoTimer); memoTimer=setTimeout(()=>{ memoTimer=null; save(); }, 600);
-});
+}
+$('memo').addEventListener('input', e=>{ if(e.target.dataset.mf) memoEdit(e.target.dataset.mf, e.target.value); });
 
 /* ===== 分頁：時間表／錢和資源／備忘錄／星期倒數 ===== */
 function applyPage(){
@@ -2407,35 +2392,8 @@ applyHead();
 /* ===== 星期倒數 =====
    資料在 db.life（只存在瀏覽器和自己的 Google Drive） */
 const YEAR_DAYS = 365.2425;
-let lifeTimer = null;   // 右邊的文字：停止打字 0.6 秒後存
-const lifeRt = RichText($('lifeText'), {icon, change(){ clearTimeout(lifeTimer); lifeTimer = setTimeout(lifeFlush, 600); }});
-function lifeFlush(){
-  if(!lifeTimer) return;
-  clearTimeout(lifeTimer); lifeTimer = null;
-  if(lifeRt.value) db.life.text = lifeRt.value; else delete db.life.text;
-  save();
-}
-$('lifeText').addEventListener('blur', lifeFlush);
-for(const [id, fn] of [['lifeHead',()=>lifeRt.heading()],['lifeDed',()=>lifeRt.indent(-1)],['lifeInd',()=>lifeRt.indent(1)]]){ $(id).onpointerdown = e=>e.preventDefault(); $(id).onclick = fn; }   // 按按鈕時游標留在原地
-document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') lifeFlush(); });
-window.addEventListener('pagehide', lifeFlush);
-$('lifeIn').onclick = ()=>$('lifeFile').click();
-$('lifeFile').onchange = async e=>{
-  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
-  const buf = await f.arrayBuffer(), u8 = new Uint8Array(buf); let t;
-  if(u8[0]===0xFF && u8[1]===0xFE) t = new TextDecoder('utf-16le').decode(buf);
-  else try{ t = new TextDecoder('utf-8', {fatal:true}).decode(buf); }catch(err){ t = new TextDecoder('big5').decode(buf); }   // 舊的記事本檔案是 Big5
-  t = t.replace(/\r\n?/g, '\n').trimEnd(); if(!t) return;
-  lifeFlush();
-  const old = (db.life.text||'').trimEnd();
-  db.life.text = old ? old+'\n\n'+t : t;
-  save(); renderLife();
-};
-$('lifeOut').onclick = ()=>{
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([lifeRt.value], {type:'text/plain;charset=utf-8'}));
-  a.download = 'life-'+todayStr()+'.txt'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1e4);
-};
+const lifeRt = RichText({change(t){ if(t) db.life.text = t; else delete db.life.text; docSoon(); }, file: ()=>'life-'+todayStr()});
+$('life').append(lifeRt.box); lifeRt.el.addEventListener('blur', docFlush);
 function lifeStats(){
   const {birth, end} = db.life, now = dayNum(todayStr());
   const weeks = n => Math.max(0, Math.floor(n/7));
@@ -2455,7 +2413,7 @@ function renderLife(){
   const set = (id, v)=>{ if(document.activeElement!==$(id)) $(id).value = v; };   // 正在打字的那格不要動
   set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
   $('lifeAge').disabled = !db.life.birth;
-  if(!lifeTimer) lifeRt.set(db.life.text||'');   // 還有剛打的字沒存就先不要動
+  lifeRt.set(db.life.text||'');
 }
 for(const [id, f] of [['lifeBirth','birth'],['lifeEnd','end']]) $(id).onchange = e=>{
   if(!e.target.validity.valid) return;   // 年份打到一半
