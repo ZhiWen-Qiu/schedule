@@ -959,9 +959,8 @@ function showOcc(ev){   // 還沒過時間、也還沒勾完成的最近一次�
   for(let d=start; d<=stop; d++){ const ds=dateOfDay(d); if(!occursOn(ev,ds) || done.includes(ds)) continue; const {a,b}=occRange(ev,ds); if(b>=now) return {date:ds, slot:a%STRIDE}; }
   return null;
 }
-function evDone(ev){ return !!ev.done || (isRep(ev) && !showOcc(ev)); }
+function evDone(ev){ return !!ev.done || (isRep(ev) ? !showOcc(ev) : evEnded(ev)); }   // 過了時間的自動算完成
 function occDone(ev, j){   // j = 那一次開始的區塊編號
-  if(!isRep(ev)) return !!ev.done;
   return !!ev.done || (ev.doneOcc||[]).includes(dateI(j)) || occRange(ev,dateI(j)).b < nowIdx();
 }
 function evEnded(ev){ return occRange(ev,nextOcc(ev).date).b < nowIdx(); }
@@ -1926,7 +1925,7 @@ function renderEvents(){
     if(ended && !shownPast){ shownPast=true; h+='<div class="lvl" title="已結束"></div>'; }
     const rep = ev.rep && ev.rep!=='none';
     const linked = db.tasks.filter(t=>t.dlEv===ev.id && !t.done);
-    h += '<div id="e'+ev.id+'" class="ev-item'+(ended?' past':'')+(done?' done':'')+(ev.hide?' hid':'')+'"><input type="checkbox" data-eact="done" data-id="'+ev.id+'"'+(done?' checked':'')+' title="'+(rep?(done?'取消最後勾的那一次':'完成這一次（'+label(n.date)+'）'):'完成')+'">'+icon(evIcon(ev))
+    h += '<div id="e'+ev.id+'" class="ev-item'+(ended?' past':'')+(done?' done':'')+(ev.hide?' hid':'')+'"><input type="checkbox" data-eact="done" data-id="'+ev.id+'"'+(done?' checked':'')+(ended?' disabled':'')+' title="'+(ended?'已結束，自動完成':rep?(done?'取消最後勾的那一次':'完成這一次（'+label(n.date)+'）'):'完成')+'">'+icon(evIcon(ev))
       + '<div style="flex:1;min-width:0"><div class="name">'+esc(ev.name)+'</div>'
       + '<div class="when">'+label(n.date)+' '+sName(n.date,n.slot)+(evLen(ev)>1?' → '+idxText(occRange(ev,n.date).b):'')+(rep?' · '+repText(ev):'')+((ev.cost??1)!==1?' · '+icon('clock',12)+fmtN(ev.cost):'')+'</div></div>'
       + (linked.length?'<span class="mi" title="是這些任務的 deadline：'+esc(linked.map(t=>t.name).join('、'))+'">'+icon('flag')+'<b>'+linked.length+'</b></span>':'')
@@ -2084,6 +2083,7 @@ function goTo(nav){
     showTab('paneEvents');
     const ev = evById(+nav.slice(1));
     if(ev?.hide && !showHidden){ showHidden=true; render(); }
+    if(ev && evDone(ev) && !showDone) $('showDone').click();
   }
   const el = document.getElementById(nav); if(!el) return;
   el.scrollIntoView({behavior:'smooth', block:'center'});
