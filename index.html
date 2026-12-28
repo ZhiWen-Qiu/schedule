@@ -59,9 +59,10 @@ body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-mem
 .ptab svg{width:18px;height:18px}
 .ptab:hover{color:var(--text);background:var(--panel2)}
 .ptab.on{background:var(--panel2);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.25)}
-body.autohead{padding-left:6px}
+body.autohead{padding-left:6px;transition:padding-left .15s ease .12s}
+body.autohead:has(header:hover,header :focus-visible){padding-left:58px;transition-delay:0s}   /* 側邊欄滑出來時內容讓位，不會被蓋住 */
 body.autohead header{transform:translateX(calc(-100% + 6px));transition:transform .15s ease .12s}
-body.autohead header:hover,body.autohead header:has(:focus-visible){transform:none;transition-delay:0s;box-shadow:6px 0 20px rgba(0,0,0,.35)}
+body.autohead header:hover,body.autohead header:has(:focus-visible){transform:none;transition-delay:0s}
 /* 星期倒數 */
 #lifeBtn{flex-direction:column;gap:2px;padding:8px 2px;font-variant-numeric:tabular-nums}
 #lifeBtn b{font-size:12px;line-height:1.2}
