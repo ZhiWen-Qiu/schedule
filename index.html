@@ -573,7 +573,8 @@ body:not(.mob) .grid .narrow td.run .dd,body:not(.mob) .grid .narrow td.multi .d
 .grid .week th.past{font-weight:400}
 .grid .week td.tm{position:sticky;left:0;z-index:3;background:var(--panel);color:var(--muted);font-size:11px;padding:0;cursor:pointer;font-variant-numeric:tabular-nums}
 .grid .week td.tm span{position:absolute;right:5px;top:0;line-height:1.1}
-.grid .week.nohalf .hf span,.grid .week.noodd .od span{display:none}
+.grid .week td.tm.op{border-bottom-color:transparent}
+.grid .week .hf span,.grid .week.noodd .od span{display:none}
 .grid .week td.cell{padding:0;line-height:0}
 .grid .mw{position:absolute;inset:1px 1px 1px 2px;display:flex;gap:1px}
 .grid .week .mw>*{flex:1;min-width:0;margin:0!important;padding:0 2px 0 6px;border:none!important;font-size:var(--fs);line-height:calc(var(--fs) + 3px);white-space:normal;overflow-wrap:anywhere}
@@ -1434,7 +1435,9 @@ const isWeek = () => layout.week ?? layoutAt(todayStr()).length>5;   // 沒選�
 const WEEK_T = 48;                       // 左邊時間那欄多寬
 let weekStart = null, weekW = 100;       // 畫的時候從哪天開始（null = 現在是橫的）、一天多寬
 function weekHtml(days, today){
-  const B = [...new Set(days.flatMap(d=>d.L.flatMap(x=>[x.s, x.e])))].sort((a,b)=>a-b), at = new Map(B.map((x,i)=>[x,i])), R = B.slice(1).map(()=>'');
+  const E = days.flatMap(d=>d.L.flatMap(x=>[x.s, x.e])), h0 = Math.floor(Math.min(...E)), h1 = Math.ceil(Math.max(...E));
+  // 左邊固定每個整點一個刻度；半點的分界只用來對齊格子，不寫出來（每天切法不一樣，寫出來會忽長忽短）
+  const B = [...new Set([...E, ...Array.from({length:h1-h0+1}, (_, i)=>h0+i)])].sort((a,b)=>a-b), at = new Map(B.map((x,i)=>[x,i])), R = B.slice(1).map(()=>'');
   for(const d of days){
     let r = 0; const gap = to=>{ if(to>r) R[r] += '<td class="wgap'+(d.mon ? ' mon' : '')+'" rowspan="'+(to-r)+'"></td>'; r = to; };
     d.L.forEach((x, i)=>{ gap(at.get(x.s)); const n = at.get(x.e)-r; R[r] += d.cells[i].replace('<td ', '<td rowspan="'+n+'" '); r += n; });
@@ -1442,7 +1445,7 @@ function weekHtml(days, today){
   }
   return '<table class="dense week" data-h="'+(B.at(-1)-B[0])+'" data-m="'+Math.min(...layoutAt(today).map(x=>x.e-x.s))+'" data-n="'+days.length+'"><colgroup><col class="c-tm">'+days.map(()=>'<col>').join('')+'</colgroup><thead><tr><th data-from="'+today+'" title="調整時間區塊">'+icon('clock',13)+'</th>'
     + days.map(d=>'<th class="day'+(d.date===today?' today':d.date<today?' past':'')+(d.mon?' mon':'')+'" data-day="'+d.date+'" title="看這一天">'+label(d.date)+'</th>').join('')+'</tr></thead><tbody>'
-    + R.map((x, i)=>'<tr style="height:calc('+(B[i+1]-B[i])+' * var(--hp))"><td class="tm'+(B[i]%1 ? ' hf' : B[i]%2 ? ' od' : '')+'" data-from="'+today+'" title="調整時間區塊"><span>'+hm(B[i])+(B[i]%1?'':':00')+'</span></td>'+x+'</tr>').join('');
+    + R.map((x, i)=>'<tr style="height:calc('+(B[i+1]-B[i])+' * var(--hp))"><td class="tm'+(B[i]%1 ? ' hf' : B[i]%2 ? ' od' : '')+(B[i+1]%1 ? ' op' : '')+'" data-from="'+today+'" title="調整時間區塊"><span>'+hm(B[i])+(B[i]%1?'':':00')+'</span></td>'+x+'</tr>').join('');
 }
 function renderGrid(){
   const byId = Object.fromEntries(db.tasks.map(t=>[t.id,t]));
@@ -1550,7 +1553,7 @@ function fitGrid(){
     for(let i=0; i<3; i++){ wk.style.setProperty('--hp', hp.toFixed(2)+'px'); const over = wk.offsetHeight-H; if(over<=0 || hp<=9) break; hp = Math.max(9, hp-(over+.5)/wk.dataset.h); }   // 列高會被湊成整數，太高就再縮一點
     if(wk.offsetHeight<=H) wrapEl.scrollTop = 0;
      wk.style.setProperty('--fs', Math.max(8, Math.min(13, Math.floor(hp*wk.dataset.m)-4))+'px');
-    wk.classList.toggle('nohalf', hp<28); wk.classList.toggle('noodd', hp<13);
+    wk.classList.toggle('noodd', hp<13);
     if(was!==nw) wrapEl.scrollLeft = days*nw;
     return;
   }
