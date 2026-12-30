@@ -156,6 +156,10 @@ body.mob .grest{display:contents}
 .gck{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:1.5px solid var(--c);border-radius:5px;background:none;color:var(--c)}
 .gck.rep{border-radius:50%}
 .gck.on{background:var(--c);color:#fff}
+.gck.no{border-color:color-mix(in srgb,var(--muted) 45%,transparent);color:var(--muted)}
+.gck.no:hover{border-color:var(--warn);color:var(--warn)}
+.gck.no.on{border-color:var(--behind);background:var(--behind);color:#fff}
+.gp.fail .gt{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--behind)}
 .gempty{height:100%;display:flex;align-items:center;justify-content:center;gap:16px}
 .gempty .ib{padding:18px;border:1px dashed var(--line2);border-radius:12px}
 /* 寵物（pet.js） */
@@ -191,7 +195,9 @@ body.mob .grest{display:contents}
 #gToday{display:flex;align-items:center;gap:5px;margin-left:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 #gToday:empty{display:none}
 #gToday b{color:var(--text);font-size:16px}
-#gToday .lifebar{margin-left:4px}
+#gToday .lifebar{display:flex;margin-left:4px}
+#gToday .lifebar .no{background:var(--behind)}
+#gToday .gno{display:inline-flex;align-items:center;gap:1px;margin-left:3px;color:var(--warn)}
 .gls{display:flex;flex-wrap:wrap;gap:2px 8px;max-width:260px;padding-left:24px}   /* 連結在名字下面另外一行 */
 .gls a{display:inline-flex;align-items:center;gap:3px;max-width:190px;color:var(--accent);font-size:12px;font-weight:400;text-decoration:none}
 .gls a:hover span{text-decoration:underline}
@@ -549,7 +555,7 @@ body.mob #titlebar{display:none}
 body.mob .grid thead th{height:30px;font-size:11px}
 .grid .dense col.c-date{width:80px}
 .grid .dense td.date{padding:0 6px;font-size:12px}
-.grid .dense .hs{display:none}
+.grid .hs{display:none}
 .grid .narrow .hr{display:none}
 .grid .narrow .hs{display:inline}
 .grid .narrow thead th{text-align:left;font-size:11px;padding-left:2px;letter-spacing:-.3px}
@@ -661,6 +667,7 @@ body.mob .gcut::before{content:"";position:absolute;left:0!important;right:0;top
 body.mob .gcb{width:80%}
 body.mob .gp{max-width:none;min-height:40px}
 body.mob .gck{width:24px;height:24px}
+body.mob .gck.no{margin:0 4px}
 body.mob .gr{width:100%}
 body.mob .gls{max-width:100%;padding-left:30px}
 body.mob .gp .gt{flex:1 1 40%}

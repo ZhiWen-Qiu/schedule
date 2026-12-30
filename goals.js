@@ -133,6 +133,7 @@ function goalDel(n){
   // 刪掉的是標註：接在它後面的，改成直接等它原本等的那幾個
   for(const x of g.list) x.after = [...new Set(x.after.flatMap(id=>id===n.id && goalMark(n) ? n.after : [id]))].filter(id=>!gone.has(id));
   for(const k in g.log){ g.log[k] = g.log[k].filter(id=>!gone.has(id)); if(!g.log[k].length) delete g.log[k]; }
+  for(const k in g.fail||{}){ g.fail[k] = g.fail[k].filter(id=>!gone.has(id)); if(!g.fail[k].length) delete g.fail[k]; }
   const lost = pts-petTotal(); if(lost>0){ g.pet ||= {}; g.pet.kept = (g.pet.kept||0)+lost; }   // 寵物（pet.js）不會因為刪目標變小
 }
 // 搬到 to 的裡面（in）、前面（up）、後面（down）
@@ -173,6 +174,18 @@ function goalTick(n, date){
   const g = db.goals.log, l = g[date] || [];
   g[date] = l.includes(n.id) ? l.filter(id=>id!==n.id) : [...l, n.id];
   if(!g[date].length) delete g[date];
+  goalUnfail(n, date);
+}
+/* 每天做的，今天沒做到：db.goals.fail[日期] = [id…]。和打勾只會有一個；分數和寵物不另外扣，就是沒做到 */
+const goalFailed = (n, date) => !!n.rep && !n.done && !!db.goals.fail?.[date]?.includes(n.id);
+function goalUnfail(n, date){
+  const f = db.goals.fail; if(!f?.[date]) return;
+  f[date] = f[date].filter(id=>id!==n.id); if(!f[date].length) delete f[date];
+}
+function goalFail(n, date){
+  if(goalFailed(n, date)) return goalUnfail(n, date);
+  if(goalTicked(n, date)) goalTick(n, date);
+  const f = db.goals.fail ||= {}; f[date] = [...(f[date]||[]), n.id];
 }
 const goalTicked = (n, date) => !!n.done || (!!n.rep && !!db.goals.log[date]?.includes(n.id));
 const goalName = n => n.t || '…';
@@ -236,14 +249,15 @@ function goalRead(text){
 function goalColor(root){ return root.xy ? '#8b93a3' : GOAL_COLORS[goalKids(null).filter(n=>!n.xy).indexOf(root) % GOAL_COLORS.length]; }
 const goalHost = u => { try{ return new URL(u).hostname.replace(/^www\./, ''); }catch(e){ return u; } };
 const goalLinks = n => { const h = n.links.map(l=>safeUrl(l.u) ? '<a draggable="false" href="'+esc(l.u)+'" target="_blank" rel="noopener" title="'+esc(l.n||l.u)+'">'+icon('link',12)+'<span>'+esc(l.n||goalHost(l.u))+'</span></a>' : '').join(''); return h && '<span class="gls">'+h+'</span>'; };
-const goalBox = (n, on) => '<button class="gck'+(n.rep?' rep':'')+(on?' on':'')+'" data-g="tick" title="'+(n.rep?'今天做到了':'完成')+'">'+(on ? icon('check',12) : n.rep ? icon('repeat',10) : '')+'</button>';
+const goalBox = (n, on) => '<button class="gck'+(n.rep?' rep':'')+(on?' on':'')+'" data-g="tick" title="'+(n.rep?'今天做到了':'完成')+'">'+(on ? icon('check',12) : n.rep ? icon('repeat',10) : '')+'</button>'
+  + (n.rep && !n.done ? (f=>'<button class="gck rep no'+(f?' on':'')+'" data-g="fail" title="'+(f?'取消失敗':'今天失敗')+'">'+icon('x',11)+'</button>')(goalFailed(n, todayStr())) : '');
 function goalToday(){                                        // 今天要確認的有幾個、確認了幾個
   const td = todayStr(), L = db.goals.list.filter(n=>!goalLoose(n) && (n.done===td || ((n.rep || !goalKids(n.id).length) && goalState(n)==='now')));
-  return {all:L.length, ok:L.filter(n=>goalTicked(n, td)).length};
+  return {all:L.length, ok:L.filter(n=>goalTicked(n, td)).length, no:L.filter(n=>goalFailed(n, td)).length};
 }
 function renderToday(){
-  const {all, ok} = goalToday();
-  $('gToday').innerHTML = all ? '今天 <b>'+ok+'</b>/ '+all+'<span class="lifebar"><i style="width:'+ok/all*100+'%"></i></span>' : '';
+  const {all, ok, no} = goalToday();
+  $('gToday').innerHTML = all ? '今天 <b>'+ok+'</b>/ '+all+(no ? '<span class="gno" title="今天失敗了幾個">'+icon('x',12)+no+'</span>' : '')+'<span class="lifebar"><i style="width:'+ok/all*100+'%"></i><i class="no" style="width:'+no/all*100+'%"></i></span>' : '';
 }
 
 /* ---- 樹狀圖 ---- */
@@ -256,7 +270,7 @@ function goalPill(n, root){
   const all = goalKids(n.id), fold = all.length && goalFold().includes(n.id), st = goalState(n), c = goalCount(n), td = todayStr();
   const wait = goalWait(n);
   const tip = st==='done' ? '完成' : wait.length ? '先完成：'+wait.map(goalName).join('、') : st==='lock' ? '「'+goalName(goalBlocks(n)[0])+'」還不能開始' : '';
-  return '<div class="gp '+st+(mark?' mark':'')+(n.xy?' free':root?' root':'')+(goalSel.has(n.id)?' sel':'')+'" data-id="'+n.id+'" data-k="n'+n.id+'" draggable="'+!isMob()+'"'+(tip ? ' title="'+esc(tip)+'"' : '')+'>'
+  return '<div class="gp '+st+(mark?' mark':'')+(n.xy?' free':root?' root':'')+(goalSel.has(n.id)?' sel':'')+(goalFailed(n, td)?' fail':'')+'" data-id="'+n.id+'" data-k="n'+n.id+'" draggable="'+!isMob()+'"'+(tip ? ' title="'+esc(tip)+'"' : '')+'>'
     + '<div class="gr">'
     + (mark ? '<span class="gcnt">'+(n.after.length>1 ? goalDeps(n).filter(goalDone).length+'/'+n.after.length : (c=>c.d+'/'+c.t)(goalCount(goalBy(n.after[0]))))+'</span>' : '')
     + (mark ? '' : st==='lock' || st==='later' ? ''
@@ -565,6 +579,7 @@ function initGoals(){
     if(a==='next') return addNext([n]);
     if(a==='fold'){ const f = goalFold(); layout.gFold = f.includes(id) ? f.filter(x=>x!==id) : [...f, id]; saveLayout(); return renderMap(); }
     if(a==='tick'){ goalTick(n, todayStr()); save(); renderLife(); }
+    if(a==='fail'){ goalFail(n, todayStr()); save(); renderLife(); }
   };
   $('goals').addEventListener('click', act);
   $('gJoin').onclick = ()=>addNext(goalPicked(), null, true);
