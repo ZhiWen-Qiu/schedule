@@ -53,7 +53,7 @@ input[type=checkbox]{width:auto}
 .kbox kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;margin-right:3px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;background:var(--panel2);font:12px/18px ui-monospace,Consolas,monospace}
 .kbox .kd{justify-self:end;white-space:nowrap}
 .kbox .ks{display:flex;align-items:center;gap:6px;color:var(--muted)}
-body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-memo #alerts,body.page-life #main,body.page-life #alerts{display:none!important}
+body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-memo #alerts,body.page-life #main,body.page-life #alerts,body.page-goals #main,body.page-goals #alerts{display:none!important}
 .ptabs{display:inline-flex;flex-direction:column;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 .ptab{display:inline-flex;align-items:center;justify-content:center;padding:10px 8px;border:none;border-radius:6px;background:none;color:var(--muted)}
 .ptab svg{width:18px;height:18px}
@@ -64,10 +64,10 @@ body.autohead:has(header:hover,header :focus-visible){padding-left:58px;transiti
 body.autohead header{transform:translateX(calc(-100% + 6px));transition:transform .15s ease .12s}
 body.autohead header:hover,body.autohead header:has(:focus-visible){transform:none;transition-delay:0s}
 /* 星期倒數 */
-#lifeBtn{flex-direction:column;gap:2px;padding:8px 2px;font-variant-numeric:tabular-nums}
-#lifeBtn b{font-size:12px;line-height:1.2}
-#lifeBtn b:empty{display:none}
-body.mob #lifeBtn{padding:4px 0}
+#goalBtn{flex-direction:column;gap:2px;padding:8px 2px;font-variant-numeric:tabular-nums}
+#goalBtn b{font-size:12px;line-height:1.2}
+#goalBtn b:empty{display:none}
+body.mob #goalBtn{padding:4px 0}
 #life{flex:1;min-height:0;padding:12px 16px;display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr) minmax(0,1fr);gap:24px}
 #life[hidden]{display:none}
 @media (max-width:1000px){   /* 視窗窄：兩個文字檔改成上下排 */
@@ -85,6 +85,133 @@ body.mob #lifeBtn{padding:4px 0}
 .lifebox .lrow{display:flex;align-items:center;gap:10px;color:var(--muted)}
 .lifebox .lrow input{flex:1;color:var(--text)}
 .lifebox [hidden]{display:none}
+/* 目標圖（goals.js） */
+#goals{flex:1;min-height:0;padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px}
+#goals[hidden]{display:none}
+.gbar .lifenum{gap:5px}
+.gbar .lifenum b{font-size:24px}
+.gbar .lifenum svg{width:18px;height:18px}
+.gbar .lifebar{width:110px;height:6px}
+.gbar .lifebar[hidden]{display:none}
+.gbar{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
+.gbar .ib{margin-left:-6px}
+#gMap{flex:1;min-height:0;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.gtree{position:relative;display:flex;flex-direction:column;gap:26px;width:max-content;min-width:100%;min-height:100%;padding:34px 30px 18px 18px}
+.gtree>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke-width:1.6}
+.gn{position:relative;display:flex;align-items:center;gap:38px}
+.gk{display:flex;flex-direction:column;gap:7px}
+.gr{display:flex;align-items:center;gap:6px;max-width:100%}
+.gp{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:460px;padding:4px 8px;border:1.5px solid color-mix(in srgb,var(--c) 55%,transparent);border-radius:9px;background:color-mix(in srgb,var(--c) 9%,var(--panel))}
+.gp:hover{border-color:var(--c)}
+.gp.root{font-weight:700;font-size:16px;padding:8px 12px;background:color-mix(in srgb,var(--c) 22%,var(--panel))}
+.gp.later,.gp.lock{border-style:dashed;background:var(--panel);color:var(--muted)}
+.gp.done{opacity:.55}
+.gp.done .gt{text-decoration:line-through}
+/* 共用的直線：左邊現在、右邊之後 */
+.gaf{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.gtree>svg{overflow:visible}
+.gfree{position:absolute;z-index:2}
+.gp.free{border-style:dashed;min-width:64px;background:var(--panel)}
+body.mob .gfree{position:static}
+body.mob #gFree{display:none}
+.gjoin{display:flex;align-items:center;gap:38px}
+.gdot{flex:none;padding:1px 7px;border:1.5px solid var(--c);border-radius:999px;background:var(--panel);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.gdot{cursor:pointer}
+.gdot:hover{border-color:var(--accent);color:var(--text)}
+.gp.mark{border-style:solid;border-radius:999px;padding:3px 12px 3px 4px;color:var(--text)}
+.gcnt{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--c) 24%,transparent);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.gdot.d-next{box-shadow:0 0 0 4px var(--accent)}
+body.mob .gjoin{flex-direction:column;align-items:stretch;gap:7px}
+body.mob .gdot{align-self:flex-start}
+body.mob .gp .gadd.nx{display:none}
+.gp.d-next{box-shadow:5px 0 0 var(--accent)}
+#gBand{position:absolute;z-index:3;border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);pointer-events:none}
+.gp.sel{outline:2px solid var(--accent);outline-offset:1px}
+#gTip{position:fixed;z-index:70;padding:5px 11px;border-radius:8px;background:var(--accent);color:#fff;font-size:13px;pointer-events:none;white-space:nowrap}
+#gTip[hidden]{display:none}
+.gz{position:absolute;top:0;bottom:0;padding:8px 12px;color:var(--muted);pointer-events:none}
+.gz.now{left:0;width:var(--x);text-align:right;border-right:2px solid var(--accent)}
+.gz.late{left:var(--x);right:0;background:color-mix(in srgb,var(--muted) 6%,transparent)}
+.gz.d-in{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.only .gz{display:none}
+.glater{position:relative;display:flex;align-items:stretch}
+.grest{display:flex;align-items:stretch}
+body:not(.mob) .gout{position:absolute;z-index:1;width:max-content}   /* 要在別的列上面，不然會被那一列的透明範圍擋住、點不到 */
+body.mob .grest{display:contents}
+.gst{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;min-width:40px;padding:4px;margin-left:34px;border-radius:8px}
+.gcut{position:relative;flex:none;width:136px;display:flex;align-items:center;justify-content:center}
+.gcb{position:relative;display:flex;align-items:flex-start;gap:6px;width:100%;padding:6px;border:1.5px solid var(--c);border-radius:9px;background:var(--panel)}
+.gcb.dot{width:11px;height:11px;padding:0;border-radius:50%}
+.gp.d-in{outline:2px solid var(--accent)}
+.gp.d-up{box-shadow:0 -5px 0 var(--accent)}
+.gp.d-down{box-shadow:0 5px 0 var(--accent)}
+.gt{flex:0 1 auto;min-width:0;cursor:pointer;overflow-wrap:anywhere}
+.gt small{color:var(--muted)}
+.gi{display:inline-flex;color:var(--muted)}
+.gp .ib{padding:2px}
+.gp .gadd{position:absolute;right:-13px;top:50%;transform:translateY(-50%);z-index:1;background:var(--panel);border-color:var(--line2);border-radius:50%;opacity:0}
+.gp:hover .gadd,.gadd:focus-visible{opacity:1}
+.gp .gadd.nx{right:-7px;z-index:2;width:12px;height:12px;min-width:0;min-height:0;padding:0;border:2px solid var(--c);background:var(--panel);opacity:.75;cursor:crosshair}
+.gp .gadd.nx::before{content:"";position:absolute;inset:-8px -7px}
+.gp .gadd.nx:hover{background:var(--accent);border-color:var(--accent);opacity:1;scale:1.3}
+.gp:has(.nx) .gadd:not(.nx){right:-34px}
+.gring{flex:none;width:16px;height:16px;border-radius:50%;background:conic-gradient(var(--c) var(--v),color-mix(in srgb,var(--c) 22%,transparent) 0);-webkit-mask:radial-gradient(circle,transparent 4px,#000 4.5px);mask:radial-gradient(circle,transparent 4px,#000 4.5px)}
+.gck{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:1.5px solid var(--c);border-radius:5px;background:none;color:var(--c)}
+.gck.rep{border-radius:50%}
+.gck.on{background:var(--c);color:#fff}
+.gempty{height:100%;display:flex;align-items:center;justify-content:center;gap:16px}
+.gempty .ib{padding:18px;border:1px dashed var(--line2);border-radius:12px}
+/* 寵物（pet.js） */
+#pet{position:fixed;z-index:6;width:var(--size,70px)}
+#petArt{cursor:grab;touch-action:none;user-select:none}
+#petArt svg{display:block;width:100%;overflow:visible}
+.petbody{transform-origin:60px 108px;animation:petbreathe 2.8s ease-in-out infinite}
+.sleep .petbody{animation-duration:4.6s}
+.jump .petbody{animation:petjump .7s ease-out}
+.peteye{transform-box:fill-box;transform-origin:center;animation:petblink 4.5s infinite}
+.pettail{transform-origin:82px 98px;animation:pettail 2.2s ease-in-out infinite}
+.petwing,.petglow{transform-origin:60px 74px;animation:petbreathe 1.6s ease-in-out infinite}
+.sleep #petArt::after{content:"z z";position:absolute;right:-4px;top:-6px;color:var(--muted);font-size:13px;font-style:italic;animation:petz 2.6s ease-in-out infinite}
+.weak #petArt svg{filter:saturate(.45)}
+.weak .petbody{animation:petweak 3.4s ease-in-out infinite}
+.hungry .petbody{animation:petweak 2.2s ease-in-out infinite}
+.petghost{animation:petz 3.2s ease-in-out infinite}
+.petwarn{color:#ef4444;font-weight:700}
+.petup{position:absolute;top:0;color:#f0647a;font-weight:700;pointer-events:none;animation:petup 1.3s ease-out forwards}
+#petCard{position:absolute;right:0;bottom:calc(100% + 10px);width:210px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line2);border-radius:10px;box-shadow:0 6px 20px #0004}
+#petCard[hidden]{display:none}
+#petInfo{display:flex;flex-direction:column;gap:5px;font-size:13px}
+#petInfo small{color:var(--muted)}
+#petInfo .lifebar{width:100%}
+@keyframes petbreathe{50%{transform:scale(1.03,.97)}}
+@keyframes petweak{0%,100%{transform:scale(.93,.98)}50%{transform:scale(.96,.94) rotate(-2deg)}}
+@keyframes petjump{30%{transform:translateY(-20px) scale(.95,1.06)}60%{transform:scale(1.09,.9)}}
+@keyframes petblink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
+@keyframes pettail{50%{transform:rotate(9deg)}}
+@keyframes petz{50%{transform:translateY(-6px);opacity:.4}}
+@keyframes petup{to{transform:translateY(-46px);opacity:0}}
+@media (prefers-reduced-motion:reduce){#pet *{animation:none!important}.petup{display:none}}
+#gToday{display:flex;align-items:center;gap:5px;margin-left:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+#gToday:empty{display:none}
+#gToday b{color:var(--text);font-size:16px}
+#gToday .lifebar{margin-left:4px}
+.gls{display:flex;flex-wrap:wrap;gap:2px 8px;max-width:260px;padding-left:24px}   /* 連結在名字下面另外一行 */
+.gls a{display:inline-flex;align-items:center;gap:3px;max-width:190px;color:var(--accent);font-size:12px;font-weight:400;text-decoration:none}
+.gls a:hover span{text-decoration:underline}
+.gls svg{flex:none}
+.gls span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#goalBox{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:min(440px,calc(100vw - 24px))}
+#gName{font-size:17px;font-weight:600}
+.gline{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.gline>svg{flex:none}
+.gline input,.gline select{color:var(--text)}
+.gchips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.gchips select{width:120px;flex:1 1 120px}
+.glab{flex:none;width:64px;color:var(--muted);font-size:13px}
+.gbtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.gbtn{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;font-size:13px}
+.gbtn.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.gbtns.end{padding-top:10px;border-top:1px solid var(--line)}
 .setbox{display:flex;flex-direction:column;gap:10px;font-size:14px;min-width:260px}
 .srow{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text)}
 #memo{flex:1;min-height:0;overflow:auto;padding:12px 16px}
@@ -459,10 +586,37 @@ body.mob .splitter,body.mob #maxA,body.mob #maxB,body.mob #layoutBtn{display:non
 body.mob main[data-mv="a"]>section:last-of-type,body.mob main[data-mv="b"]>section:first-of-type{display:none}
 body.mob section{padding:8px;border-radius:8px}
 body.mob #alerts{margin:6px 6px 0}
-body.mob #money,body.mob #memo,body.mob #life{padding:8px}
+body.mob #money,body.mob #memo,body.mob #life,body.mob #goals{padding:8px}
 body.mob #life{display:block;overflow:auto}
 body.mob .lifebox{padding:16px 8px 20px;margin:0 auto}
 body.mob #life .rtbox + .rtbox{margin-top:20px}
+body.mob .gcb.dot{display:none}
+   /* 沒寫條件：縮成一個小格，滑過去才展開 */
+body.mob #goals{display:block;overflow:auto}
+body.mob #goals[hidden]{display:none}
+body.mob .gbar{margin-bottom:8px}
+body.mob .gbar .lifebar{width:60px}
+/* 手機的目標圖：直的，一層一層往內縮，不用左右捲 */
+body.mob #gMap{overflow:visible}
+body.mob .gtree{width:auto;padding:12px;gap:18px}
+body.mob .gtree>svg{display:none}
+body.mob .gn{flex-direction:column;align-items:stretch;gap:7px}
+body.mob .gk{gap:7px;margin-left:12px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--c) 40%,transparent)}
+body.mob .gz{display:none}
+body.mob .gaf{align-items:stretch;margin-left:24px}
+body.mob .glater{flex-direction:column;gap:7px}
+body.mob .gst{align-items:stretch;margin:0;padding:0 0 0 12px}
+body.mob .gcut{width:auto;margin:4px 0!important}
+body.mob .gcut::before{content:"";position:absolute;left:0!important;right:0;top:50%!important;bottom:auto!important;border:0!important;border-top:2px dashed var(--c)!important}
+body.mob .gcb{width:80%}
+body.mob .gp{max-width:none;min-height:40px}
+body.mob .gck{width:24px;height:24px}
+body.mob .gr{width:100%}
+body.mob .gls{max-width:100%;padding-left:30px}
+body.mob .gp .gt{flex:1 1 40%}
+body.mob .gls a{padding:6px 0;max-width:240px}
+body.mob .gp .ib{padding:6px}
+body.mob .gp .gadd{position:static;transform:none;opacity:1;border-color:transparent;background:none}
 body.mob .medit{height:auto}
 body.mob .rtbar{top:-8px}
 body.mob .rt{overflow:visible;min-height:50vh;padding:12px 14px;font-size:16px}
@@ -620,9 +774,10 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     <button class="ptab mobonly" data-page="" data-mv="b" data-tab="paneEvents" title="事件"><i data-i="sign"></i></button>
     <button class="ptab" data-page="money" title="錢和資源 (M)"><i data-i="wallet"></i></button>
     <button class="ptab" data-page="memo" title="備忘錄 (O)"><i data-i="note"></i></button>
-    <button class="ptab" data-page="life" id="lifeBtn" title="星期倒數 (W)"></button>
+    <button class="ptab" data-page="goals" id="goalBtn" title="目標 (W)"></button>
   </nav>
   <span class="spacer"></span>
+  <button class="ib lg deskonly ptab" data-page="life" title="舊的星期倒數（備份）"><i data-i="hourglass"></i></button>
   <button class="ib lg deskonly pinbtn" id="pinSide" title="釘住：點別的地方也不會自動縮小 (K)"><i data-i="pin"></i></button>
   <button class="ib lg" id="syncBtn" title="Google Drive 同步"><i data-i="cloudoff"></i></button>
   <button class="ib lg deskonly" id="keysBtn" title="快捷鍵 (?)"><i data-i="keyboard"></i></button>
@@ -653,6 +808,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <button class="sbtn" id="setDisc" title="中斷和 Google Drive 的連線（資料留在這台裝置和雲端）"></button>
   <button class="sbtn" id="setBackup" title="還原被同步覆蓋掉的那一份"></button>
   <hr class="mobonly">
+  <button class="sbtn mobonly" id="setLife" title="舊的星期倒數（備份）"></button>
   <button class="sbtn mobonly" id="setExport" title="匯出 JSON"></button>
   <button class="sbtn mobonly" id="setImport" title="匯入 JSON"></button>
 </div></div>
@@ -670,6 +826,17 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
   <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
 </div></div>
+<div id="goals" hidden>
+  <div class="gbar"><span class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="gLeft"></b></span><span class="lifebar" id="gBar" title="人生過了多少"><i></i></span>
+    <span id="gToday" title="今天確認了幾個"></span><span class="spacer"></span>
+    <button class="ib lg on" id="gJoin" title="把選到的合在一起：寫上名字，都完成了才做後面的" hidden><i data-i="join"></i></button><button class="ib lg" id="gFree" title="放一個空格子，再拉線接上去（在空白處點兩下也可以）"><i data-i="node"></i></button><button class="ib lg" id="gNow" title="只看現在能做的"></button><button class="ib lg" id="gFoldAll" title="全部收起／展開"><i data-i="layers"></i></button>
+    <button class="ib lg" data-g="text" id="gText" title="從倒數頁左邊的文字檔加進來（同名的不會重複）"><i data-i="note"></i></button><button class="ib lg" data-g="file" title="讀檔：文字檔會加進來（同名的不會重複），目標的 JSON 會取代"><i data-i="upload"></i></button><button class="ib lg" data-g="save" title="把目標存成檔案"><i data-i="download"></i></button><button class="ib lg" data-g="root" title="新增目標"><i data-i="plus"></i></button>
+    <input type="file" id="gFile" accept=".txt,.md,.json,text/plain,application/json" hidden></div>
+  <div id="gMap"></div>
+  <div id="pet"><div id="petCard" hidden><input id="petName" placeholder="幫牠取名字" maxlength="20"><div id="petInfo"></div></div><div id="petArt" role="button"></div></div>
+</div>
+<div id="gTip" hidden></div>
+<div id="goalPop" class="popbg" hidden><div class="kbox" id="goalBox"></div></div>
 <div id="money" hidden><div class="mwrap" id="mwrap"></div></div>
 <div id="memo" hidden><div class="memowrap" id="memowrap"></div></div>
 <main id="main" class="h">
@@ -750,6 +917,8 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
 <script src="backup.js"></script>
 <script src="sync.js"></script>
 <script src="richtext.js"></script>
+<script src="goals.js"></script>
+<script src="pet.js"></script>
 <script>
 /* ===== 設定 ===== */
 const LEVELS = ['落後','P0','P1','P2','P3','其他'];
@@ -783,6 +952,7 @@ function normalize(d){
   if(!d || !d.tasks) d = {tasks:[], assign:{}, nextId:1};
   d.events ||= []; d.nextEv ||= 1; d.favs ||= [];
   d.life ||= {};   // 星期倒數 {birth, end, text, text2}：自己在畫面上填，不寫在程式碼裡
+  normGoals(d);    // 目標圖（goals.js）
   d.memos ||= []; d.nextMemo ||= 1;
   d.money ||= moneySeed(); d.money.goals ||= []; d.money.items ||= []; d.money.res ||= [];
   // 好幾份時間表：目前這份的任務和格子放在 d.tasks／d.assign，其他份收在 sheets[i].data
@@ -844,6 +1014,7 @@ let lastSaved = null, undoStack = [], redoStack = [];
 const UNDO_MAX = 100;
 function save(){
   syncMs(db.tasks);
+  petKeep();       // 寵物今天有沒有吃飽（pet.js）
   const cur = JSON.stringify(db);
   const changed = lastSaved!=null && cur!==lastSaved;
   if(changed){ undoStack.push(lastSaved); if(undoStack.length>UNDO_MAX) undoStack.shift(); redoStack = []; }
@@ -1106,6 +1277,9 @@ function stats(t){
 
 /* ===== 圖示 ===== */
 const ICONS = {
+  node:'<rect x="3" y="7" width="12" height="10" rx="2.5" stroke-dasharray="3 2.4"/><path d="M15 12h6"/>',
+  join:'<path d="M3 5h4c4 0 4 7 8 7h6M3 19h4c4 0 4-7 8-7M18 9l3 3-3 3"/>',
+  tree:'<rect x="2.5" y="9" width="6" height="6" rx="1.5"/><rect x="15.5" y="3" width="6" height="6" rx="1.5"/><rect x="15.5" y="15" width="6" height="6" rx="1.5"/><path d="M8.5 12H12M15.5 6H14a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1.5"/>',
   cake:'<path d="M4 21h16M5 21v-8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8M5 16c2.3 1.6 4.7 1.6 7 0 2.3 1.6 4.7 1.6 7 0M12 11V7M12 3.5v.5"/>',
   flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -2488,11 +2662,11 @@ function memoEdit(f, v){
 }
 $('memo').addEventListener('input', e=>{ if(e.target.dataset.mf) memoEdit(e.target.dataset.mf, e.target.value); });
 
-/* ===== 分頁：時間表／錢和資源／備忘錄／星期倒數 ===== */
+/* ===== 分頁：時間表／錢和資源／備忘錄／目標／舊的星期倒數（側邊欄下面） ===== */
 function applyPage(){
   const p = layout.page||'';
-  document.body.classList.toggle('page-money', p==='money'); document.body.classList.toggle('page-memo', p==='memo'); document.body.classList.toggle('page-life', p==='life');
-  $('money').hidden = p!=='money'; $('memo').hidden = p!=='memo'; $('life').hidden = p!=='life';
+  document.body.classList.toggle('page-money', p==='money'); document.body.classList.toggle('page-memo', p==='memo'); document.body.classList.toggle('page-life', p==='life'); document.body.classList.toggle('page-goals', p==='goals');
+  $('money').hidden = p!=='money'; $('memo').hidden = p!=='memo'; $('life').hidden = p!=='life'; $('goals').hidden = p!=='goals';
   const pane = [...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
   document.querySelectorAll('.ptab').forEach(b=>b.classList.toggle('on', b.dataset.page===p
     && (!isMob() || p || ((layout.mv||'a')===b.dataset.mv && (b.dataset.mv==='a' || b.dataset.tab===pane || (pane==='paneBlocks' && b.dataset.tab==='paneTasks'))))));
@@ -2545,9 +2719,10 @@ function lifeStats(){
 }
 function renderLife(){
   const s = lifeStats(), n = x => x==null ? '' : x.toLocaleString('en-US');
-  $('lifeBtn').innerHTML = icon('hourglass',18)+'<b>'+n(s.left)+'</b>';
-  $('lifeBtn').title = '星期倒數 (W)'+(s.left==null ? '' : '：還剩 '+n(s.left)+' 個星期');
+  $('goalBtn').innerHTML = icon('tree',18)+'<b>'+n(s.left)+'</b>';
+  $('goalBtn').title = '目標 (W)'+(s.left==null ? '' : '：還剩 '+n(s.left)+' 個星期');
   $('lifeLeft').textContent = s.left==null ? '–' : n(s.left);
+  $('gLeft').textContent = $('lifeLeft').textContent; $('gBar').hidden = s.pct==null; $('gBar').firstElementChild.style.width = (s.pct||0)+'%';
   $('lifeBar').hidden = s.pct==null; $('lifeBar').firstElementChild.style.width = (s.pct||0)+'%';
   $('lifeCnt').hidden = s.lived==null;
   $('lifeLived').innerHTML = icon('history',14)+n(s.lived);
@@ -2556,7 +2731,9 @@ function renderLife(){
   set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
   $('lifeAge').disabled = !db.life.birth;
   for(const [f, rt] of lifeRts) rt.set(db.life[f]||'');
+  renderGoals();
 }
+initGoals();
 for(const [id, f] of [['lifeBirth','birth'],['lifeEnd','end']]) $(id).onchange = e=>{
   if(!e.target.validity.valid) return;   // 年份打到一半
   if(e.target.value) db.life[f] = e.target.value; else delete db.life[f];
@@ -3005,7 +3182,7 @@ const KEYS = [
   ['S',      'calendar', '時間表',                ()=>{ setPage(null); if(isMob()) setMv('a'); }],
   ['M',      'wallet',   '錢和資源（再按回時間表）', ()=>setPage(layout.page==='money'?null:'money')],
   ['O',      'note',     '備忘錄（再按回時間表）',   ()=>setPage(layout.page==='memo'?null:'memo')],
-  ['W',      'hourglass','星期倒數（再按回時間表）', ()=>setPage(layout.page==='life'?null:'life')],
+  ['W',      'tree',     '目標（再按回時間表）',     ()=>setPage(layout.page==='goals'?null:'goals')],
   ['T',      'target',   '回到今天',              ()=>$('today').click()],
   ['N',      'plus',     '新增（打開表單／新備忘錄）', ()=>layout.page==='memo' ? newMemo() : newItem()],
   ['1',      'list',     '任務分頁',              ()=>{ needPanel('b'); showTab('paneTasks'); }],
@@ -3051,6 +3228,7 @@ document.addEventListener('keydown', e=>{
     if(!$('keysPop').hidden){ toggleKeys(); document.activeElement?.blur(); return; }
     if(!$('setPop').hidden){ toggleSet(); return; }
     if(!$('slotPop').hidden){ $('slotPop').hidden=true; return; }
+    if(!$('goalPop').hidden){ closeGoal(); return; }
     if(layout.page==='memo'){ if(memoOpen!=null) memoBack(); return; }
     if(layout.page) return;
     if(sel.size){ deleteSel(); return; }   // 時間表上選到的任務 → 從格子移除
@@ -3062,7 +3240,7 @@ document.addEventListener('keydown', e=>{
     if(!$('planBar').hidden){ $('planCancel').click(); return; }
     return;
   }
-  if(!$('slotPop').hidden) return;
+  if(!$('slotPop').hidden || !$('goalPop').hidden) return;
   if(e.ctrlKey||e.metaKey||e.altKey || e.isComposing) return;
   if(e.target.closest && e.target.closest('input,textarea,select,.rt')) return;
   const k = e.key.length===1 ? e.key.toUpperCase() : e.key;
@@ -3071,7 +3249,7 @@ document.addEventListener('keydown', e=>{
     if(isMob()){   // 視窗窄（手機版排版）：任務、事件也是獨立的一頁，順序跟左右滑動一樣
       e.preventDefault(); const L=MOB_SEQ.length; mobGo((mobPos()+(e.shiftKey?L-1:1))%L); return;
     }
-    const P=[null,'money','memo','life'], n=P.indexOf(layout.page||null);
+    const P=[null,'money','memo','goals'], n=P.indexOf(layout.page||null);
     e.preventDefault(); setPage(P[(n+(e.shiftKey?P.length-1:1))%P.length]); return;
   }
   if(layout.page && !['S','M','O','W','?','K'].includes(k) && !(layout.page==='memo' && k==='N')) return;   // 其他分頁只留換頁、說明、釘住（備忘錄多一個 N）
@@ -3516,8 +3694,8 @@ $('trash').addEventListener('drop', e=>{
 });
 
 /* ===== 手機版的頁面順序（左右滑動、Tab 鍵共用） =====
-   時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄 → 星期倒數 */
-const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}, {page:'life'}];
+   時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄 → 目標 */
+const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}, {page:'goals'}];
 function mobPos(){
   if(layout.page) return MOB_SEQ.findIndex(s=>s.page===layout.page);
   if((layout.mv||'a')==='a') return 0;
@@ -3577,6 +3755,8 @@ function updSync(st, err, dirty){
 }
 $('setSync').innerHTML = icon('cloudup')+'立即同步';
 $('setDisc').innerHTML = icon('unlink')+'中斷 Google Drive 連線';
+$('setLife').innerHTML = icon('hourglass')+'舊的星期倒數';
+$('setLife').onclick = ()=>{ toggleSet(); setPage('life'); };
 $('setExport').innerHTML = icon('download')+'匯出 JSON';
 $('setImport').innerHTML = icon('upload')+'匯入 JSON';
 $('clipX').onclick = e=>{ e.stopPropagation(); cellClip=null; renderGrid(); };
@@ -3592,7 +3772,7 @@ if(window.Sync) Sync.init({
   get: ()=>lastSaved ?? JSON.stringify(db),
   v: DATA_V,
   apply: applyRemote,
-  isEmpty: ()=>!db.tasks.length && !db.events.length && !db.memos.length,
+  isEmpty: ()=>!db.tasks.length && !db.events.length && !db.memos.length && !db.goals.list.length,
   typing: ()=>!!document.activeElement?.closest?.('input,textarea,select,.rt'),
   toast: msg=>toast(icon('cloud',16)+' '+esc(msg)),
   onStatus: updSync,
