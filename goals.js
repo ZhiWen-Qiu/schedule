@@ -226,7 +226,9 @@ function goalRead(text){
   if(d?.app!=='schedule-goals' || !Array.isArray(d.goals?.list)){ alert('這不是目標的檔案'); return; }
   if(d.v>DATA_V){ alert('這是新版的檔案，請重新整理網頁再讀'); return; }
   if(db.goals.list.length && !confirm('用這個檔案取代目前的 '+db.goals.list.length+' 個目標？\n行程、備忘錄不會動到。')) return;
-  db.goals = d.goals; normGoals(db); layout.gFold = []; saveLayout(); save(); renderLife();
+  db.goals = d.goals; normGoals(db);
+  for(const t of [db, ...db.sheets.map(x=>x.data).filter(Boolean)].flatMap(x=>x.tasks)) if(t.goal!=null && goalBy(t.goal)?.t!==t.gn) delete t.goal;   // 換了一整份：編號對不上的不要連錯
+  layout.gFold = []; saveLayout(); save(); renderLife();
   toast(icon('tree',15)+' '+db.goals.list.length);
 }
 
@@ -339,10 +341,9 @@ function renderMap(){
   const empty = !db.goals.list.length, m = $('gMap');
   $('gNow').classList.toggle('on', !!layout.gNow); $('gNow').innerHTML = icon(layout.gNow ? 'eyeoff' : 'eye');
   $('gJoin').hidden = goalPicked().length<2;
-  $('gText').hidden = !db.life.text;
   goalEdges = []; goalTail = new Map(); goalHosts();
   m.innerHTML = empty
-    ? '<div class="gempty">'+(db.life.text ? '<button class="ib" data-g="text" title="從倒數頁左邊的文字檔做成目標圖">'+icon('note',26)+'</button>' : '')
+    ? '<div class="gempty">'
       + '<button class="ib" data-g="file" title="從文字檔做成目標圖">'+icon('upload',26)+'</button><button class="ib" data-g="root" title="新增目標">'+icon('plus',26)+'</button></div>'
     : '<div class="gtree"><div class="gz now" title="現在能做的">'+'現在</div><div class="gz late" title="之後">'+'之後</div><svg></svg>'+goalShown(null).filter(n=>!n.xy).map(n=>goalNode(n, true).h).join('')
       + goalShown(null).filter(n=>n.xy).map(n=>{ for(const d of goalWait(n)) goalEdges.push(['@'+d.id, 'n'+n.id, goalColor(goalUp(d).at(-1)), false, true]);
@@ -414,6 +415,36 @@ function goalOptions(ok, first){
     return walk(r, 0);
   }).join('');
 }
+/* ---- 排進時間表 ----
+   時間表的格子裡放的是任務，所以每個排進去的目標會有一個連動的任務 t.goal = 目標 id（每份時間表各一個）
+   t.gn／t.gd／t.gg = 上次同步時的名字、任務完成、目標完成：哪邊跟上次不一樣，就是哪邊剛改過 */
+function goalTask(n){
+  let t = db.tasks.find(t=>t.goal===n.id);
+  if(!t) db.tasks.push(t = {id:db.nextId++, done:false, order:endOrder(2), name:goalName(n), level:2, dlEv:null, dl:null, spent:0, est:null, groups:[], ico:null, short:null, after:[], afterEvs:[], afterAt:null, goal:n.id, gn:n.t, gd:false, gg:goalDone(n)});
+  else if(t.done && !goalDone(n)) t.done = t.gd = false;     // 每天做的：上次打勾完成了，再排一次就重新打開
+  return t;
+}
+function goalSync(){                                         // 每次存檔前（主程式的 save）
+  let ch = false; const td = todayStr();
+  for(const t of db.tasks){
+    if(t.goal==null) continue;
+    const n = goalBy(t.goal); if(!n || goalMark(n)){ for(const k of ['goal','gn','gd','gg']) delete t[k]; continue; }
+    if(n.t!==t.gn){ t.gn = n.t; if(n.t) t.name = n.t; ch = true; }
+    if(!!t.done!==t.gd){                                     // 任務打勾 → 目標完成；每天做的只算今天
+      t.gd = !!t.done; ch = true;
+      if(n.rep && !n.done){ if(goalTicked(n, td)!==t.gd) goalTick(n, td); }
+      else if(!goalKids(n.id).length){ if(t.gd) n.done ||= td; else delete n.done; }
+    } else if(goalDone(n)!==t.gg){ t.done = t.gd = goalDone(n); if(t.done) clearFutureOf(t.id); ch = true; }
+    t.gg = goalDone(n);
+  }
+  if(ch) queueMicrotask(render);
+}
+// 接下來排在哪幾格
+function goalCells(n){
+  const t = db.tasks.find(t=>t.goal===n.id), td = todayStr(); if(!t) return [];
+  return Object.keys(db.assign).filter(k=>k>=td && cellTasks(k).includes(t.id)).sort();
+}
+const goalSlots = date => { const now = nowIdx()%STRIDE; return layoutAt(date).map((x, i)=>'<option value="'+i+'"'+(date===todayStr() && i===now ? ' selected' : '')+'>'+rangeText(x)+'</option>').join(''); };
 function renderGoalPop(){
   if(goalOpen==null) return;
   const n = goalBy(goalOpen); if(!n){ goalOpen = null; $('goalPop').hidden = true; return; }
@@ -428,6 +459,8 @@ function renderGoalPop(){
     + row('屬於', '<select data-e="p">'+goalOptions(x=>!sub.includes(x), n.xy ? '（還沒接上）' : '（最上層）')+'</select>')
     + row('要先完成', '<span class="gchips">'+n.after.map(id=>'<button class="chip" data-e="unafter" data-v="'+id+'" title="移除">'+esc(goalName(goalBy(id)))+' ×</button>').join('')
       + '<select data-e="after">'+goalOptions(x=>!up.includes(x) && !n.after.includes(x.id) && !goalDone(x) && !goalLoops(n, x), n.after.length ? '再加一個…' : '不用等，現在就能做')+'</select></span>')
+    + (goalMark(n) || goalDone(n) ? '' : row('時間表', '<span class="gchips">'+goalCells(n).map(k=>{ const [d, s] = k.split('|'); return '<button class="chip" data-e="unplan" data-v="'+k+'" title="從時間表移除">'+label(d)+' '+sName(d, +s)+' ×</button>'; }).join('')
+      + '<input type="date" id="gDay" value="'+todayStr()+'" min="'+todayStr()+'" max="2999-12-31"><select id="gSlot">'+goalSlots(todayStr())+'</select>'+btn('plan', 'calendar', '排進去', '排進時間表的這一格')+'</span>'))
     + n.links.map((l, i)=>row('連結', '<input data-e="ln" data-v="'+i+'" placeholder="顯示的名字" value="'+esc(l.n||'')+'"><input type="url" data-e="lu" data-v="'+i+'" placeholder="https://" value="'+esc(l.u)+'">'+x('unlink', i, '移除連結'))).join('')
     + '<div class="gbtns">'+btn('link', 'link', '加連結', '加一個網址')+(goalMark(n) ? '' : btn('add', 'plus', '加下一層', '在這個目標裡面加一個小目標'))+((n.p!=null || n.xy) && !goalDone(n) ? btn('next', 'toend', '加後續', '做完這個之後要做的') : '')+'</div>'
     + '<div class="gbtns end">'+btn('del', 'trash', '刪除', '刪除這個目標')+'<span class="spacer"></span><button class="primary" data-e="close" title="Enter 或 Esc">好了</button></div>';
@@ -442,6 +475,8 @@ function goalEdit(e, a, v){
     const c = goalSub(n).length-1; if(c && !confirm('刪除「'+goalName(n)+'」和底下 '+c+' 個？')) return;
     goalDel(n); return closeGoal();
   }
+  if(a==='plan'){ const d = $('gDay').value; if(!d || !$('gDay').validity.valid) return; addTask(d+'|'+$('gSlot').value, goalTask(n).id); save(); render(); return renderGoalPop(); }
+  if(a==='unplan'){ const t = db.tasks.find(t=>t.goal===n.id); if(t) removeTask(v, t.id); save(); render(); return renderGoalPop(); }
   if(a==='done'){ if(n.done) delete n.done; else n.done = todayStr(); }
   else if(a==='mark'){ if(n.mark) delete n.mark; else { n.mark = true; delete n.rep; delete n.done; delete n.now; } }
   else if(a==='now') goalSetNow(n, goalState(n)!=='now');
@@ -481,7 +516,6 @@ function initGoals(){
     const b = e.target.closest('[data-g]'); if(!b) return;
     const a = b.dataset.g, id = +b.closest('[data-id]')?.dataset.id, n = goalBy(id);
     if(a==='root') return addGoal(null);
-    if(a==='text') return goalImport(db.life.text);
     if(a==='save') return goalExport();
     if(a==='file') return $('gFile').click();
     if(a==='name') return nameJoin(b.dataset.w);
@@ -506,7 +540,7 @@ function initGoals(){
     if(e.target.id==='goalPop') return closeGoal();
     const b = e.target.closest('button[data-e]'); if(b) goalEdit(e, b.dataset.e, b.dataset.v);
   };
-  box.addEventListener('change', e=>{ if(e.target.matches('select')) goalEdit(e, e.target.dataset.e, e.target.value); });
+  box.addEventListener('change', e=>{ if(e.target.id==='gDay'){ if(e.target.value) $('gSlot').innerHTML = goalSlots(e.target.value); return; } if(e.target.id==='gSlot') return; if(e.target.matches('select')) goalEdit(e, e.target.dataset.e, e.target.value); });
   box.addEventListener('input', e=>{
     const n = goalBy(goalOpen), {e:a, v} = e.target.dataset; if(!n) return;
     if(a==='t') n.t = e.target.value; else if(a==='ln') n.links[v].n = e.target.value; else if(a==='lu') n.links[v].u = e.target.value.trim(); else return;
@@ -556,8 +590,10 @@ function initGoals(){
     return {el:tree.querySelector(late ? '.gz.late' : '.gz.now'), how:'line', late, ids:L.map(n=>n.id), tip:late ? '之後再做' : '現在就能做'};
   };
   const tip = $('gTip'), say = (e, t)=>{ tip.hidden = !t; if(t){ const c = goalMoving().length; tip.textContent = t.tip+(c>1 && !wiring ? '（'+c+' 個）' : ''); tip.style.left = Math.min(e.clientX+14, innerWidth-tip.offsetWidth-8)+'px'; tip.style.top = e.clientY+18+'px'; } };
-  m.addEventListener('dragstart', e=>{ const p = e.target.closest?.('.gp'); if(!p) return; if(wiring) return e.preventDefault(); goalDrag = +p.dataset.id; grab = [e.clientX+m.scrollLeft, e.clientY+m.scrollTop]; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); });
-  m.addEventListener('dragover', e=>{ clear(); const t = spot(e); say(e, t); if(t){ e.preventDefault(); t.el.classList.add('d-'+t.how); } });
+  m.addEventListener('dragstart', e=>{ const p = e.target.closest?.('.gp'); if(!p) return; if(wiring) return e.preventDefault(); goalDrag = +p.dataset.id; grab = [e.clientX+m.scrollLeft, e.clientY+m.scrollTop]; e.dataTransfer.effectAllowed = 'copyMove'; e.dataTransfer.setData('text/plain', '');
+    const ids = goalMoving().filter(n=>!goalMark(n) && !goalDone(n)).map(n=>n.id); if(ids.length) gDrag = {kind:'goal', ids, from:null};   // 也可以放到旁邊的時間表
+  });
+  m.addEventListener('dragover', e=>{ clear(); const t = spot(e); say(e, t); if(t){ e.preventDefault(); e.dataTransfer.dropEffect = 'move'; t.el.classList.add('d-'+t.how); } });
   m.addEventListener('drop', e=>{
     const t = spot(e), ids = t?.ids || goalMoving().map(n=>n.id); goalDrag = null; clear(); tip.hidden = true; if(!t) return;
     e.preventDefault();
@@ -634,7 +670,8 @@ function initGoals(){
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   });
   document.addEventListener('keydown', e=>{
-    if(layout.page!=='goals' || !goalSel.size || !$('goalPop').hidden || e.target.closest?.('input,textarea,select')) return;
+    if($('goals').hidden || layout.page || !goalSel.size || !$('goalPop').hidden || e.target.closest?.('input,textarea,select')) return;
+    if(e.key==='Escape' || e.key==='Delete') e.stopImmediatePropagation();   // 時間表也有選取，不要兩邊一起刪
     if(e.key==='Escape') goalPick([]);
     else if(e.key==='Delete'){
       const L = db.goals.list.filter(n=>goalSel.has(n.id)), c = new Set(L.flatMap(goalSub)).size;
@@ -644,5 +681,7 @@ function initGoals(){
     }
   });
   initPet();
+  // 點到別的地方就取消選取（時間表在旁邊，Delete 才不會刪錯）
+  document.addEventListener('pointerdown', e=>{ if(goalSel.size && !e.target.closest?.('#goals,#goalPop')) goalPick([]); }, true);
   new ResizeObserver(drawLines).observe(m);
 }

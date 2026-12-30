@@ -53,7 +53,7 @@ input[type=checkbox]{width:auto}
 .kbox kbd{display:inline-block;min-width:22px;text-align:center;padding:1px 6px;margin-right:3px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;background:var(--panel2);font:12px/18px ui-monospace,Consolas,monospace}
 .kbox .kd{justify-self:end;white-space:nowrap}
 .kbox .ks{display:flex;align-items:center;gap:6px;color:var(--muted)}
-body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-memo #alerts,body.page-life #main,body.page-life #alerts,body.page-goals #main,body.page-goals #alerts{display:none!important}
+body.page-money #main,body.page-money #alerts,body.page-memo #main,body.page-memo #alerts{display:none!important}
 .ptabs{display:inline-flex;flex-direction:column;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 .ptab{display:inline-flex;align-items:center;justify-content:center;padding:10px 8px;border:none;border-radius:6px;background:none;color:var(--muted)}
 .ptab svg{width:18px;height:18px}
@@ -63,30 +63,22 @@ body.autohead{padding-left:6px;transition:padding-left .15s ease .12s}
 body.autohead:has(header:hover,header :focus-visible){padding-left:58px;transition-delay:0s}   /* 側邊欄滑出來時內容讓位，不會被蓋住 */
 body.autohead header{transform:translateX(calc(-100% + 6px));transition:transform .15s ease .12s}
 body.autohead header:hover,body.autohead header:has(:focus-visible){transform:none;transition-delay:0s}
+/* 目標的按鈕：圖示＋還剩幾個星期 */
+.goalbtn{align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.goalbtn b{font-size:12px;line-height:1.2}
+.goalbtn b:empty{display:none}
+body.mob .ptab.goalbtn{flex-direction:column;gap:2px;padding:4px 0}
 /* 星期倒數 */
-#goalBtn{flex-direction:column;gap:2px;padding:8px 2px;font-variant-numeric:tabular-nums}
-#goalBtn b{font-size:12px;line-height:1.2}
-#goalBtn b:empty{display:none}
-body.mob #goalBtn{padding:4px 0}
-#life{flex:1;min-height:0;padding:12px 16px;display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr) minmax(0,1fr);gap:24px}
-#life[hidden]{display:none}
-@media (max-width:1000px){   /* 視窗窄：兩個文字檔改成上下排 */
-  #life{grid-template-columns:minmax(260px,360px) minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
-  .lifebox{grid-row:1/3}
-}
-.lifebox{display:flex;flex-direction:column;gap:18px;width:100%;max-width:420px;margin:auto;min-width:0}
 .lifenum{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--accent)}
 .lifenum svg{width:36px;height:36px}
 .lifenum b{font-size:88px;line-height:1.1;font-variant-numeric:tabular-nums}
 .lifebar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
 .lifebar i{display:block;height:100%;background:var(--accent)}
-.lifecnt{display:flex;justify-content:space-between;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:-8px}
-.lifecnt span{display:flex;align-items:center;gap:4px}
-.lifebox .lrow{display:flex;align-items:center;gap:10px;color:var(--muted)}
-.lifebox .lrow input{flex:1;color:var(--text)}
-.lifebox [hidden]{display:none}
+.setbox .lrow{width:100%;display:flex;align-items:center;gap:10px;color:var(--muted)}
+.setbox .lrow span{min-width:60px}
+.setbox .lrow input{flex:1;min-width:0;color:var(--text)}
 /* 目標圖（goals.js） */
-#goals{flex:1;min-height:0;padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px}
+#goals{gap:8px}
 #goals[hidden]{display:none}
 .gbar .lifenum{gap:5px}
 .gbar .lifenum b{font-size:24px}
@@ -586,10 +578,7 @@ body.mob .splitter,body.mob #maxA,body.mob #maxB,body.mob #layoutBtn{display:non
 body.mob main[data-mv="a"]>section:last-of-type,body.mob main[data-mv="b"]>section:first-of-type{display:none}
 body.mob section{padding:8px;border-radius:8px}
 body.mob #alerts{margin:6px 6px 0}
-body.mob #money,body.mob #memo,body.mob #life,body.mob #goals{padding:8px}
-body.mob #life{display:block;overflow:auto}
-body.mob .lifebox{padding:16px 8px 20px;margin:0 auto}
-body.mob #life .rtbox + .rtbox{margin-top:20px}
+body.mob #money,body.mob #memo{padding:8px}
 body.mob .gcb.dot{display:none}
    /* 沒寫條件：縮成一個小格，滑過去才展開 */
 body.mob #goals{display:block;overflow:auto}
@@ -739,8 +728,8 @@ body.mob.selmode .gridwrap{touch-action:none;outline:2px solid var(--accent);out
 #selBar .ib:disabled{opacity:.35}
 #toast span svg{vertical-align:-2px}
 /* 左右滑動換頁的動畫 */
-body.mob.sw-l :is(#main,#money,#memo,#life){animation:swl .24s ease-out}
-body.mob.sw-r :is(#main,#money,#memo,#life){animation:swr .24s ease-out}
+body.mob.sw-l :is(#main,#money,#memo){animation:swl .24s ease-out}
+body.mob.sw-r :is(#main,#money,#memo){animation:swr .24s ease-out}
 @keyframes swl{from{transform:translateX(36px);opacity:.3}}
 @keyframes swr{from{transform:translateX(-36px);opacity:.3}}
 body.tdragging,body.tdragging *{-webkit-user-select:none!important;user-select:none!important}
@@ -774,10 +763,9 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     <button class="ptab mobonly" data-page="" data-mv="b" data-tab="paneEvents" title="事件"><i data-i="sign"></i></button>
     <button class="ptab" data-page="money" title="錢和資源 (M)"><i data-i="wallet"></i></button>
     <button class="ptab" data-page="memo" title="備忘錄 (O)"><i data-i="note"></i></button>
-    <button class="ptab" data-page="goals" id="goalBtn" title="目標 (W)"></button>
+    <button class="ptab mobonly goalbtn" data-page="" data-mv="b" data-tab="goals" title="目標"></button>
   </nav>
   <span class="spacer"></span>
-  <button class="ib lg deskonly ptab" data-page="life" title="舊的星期倒數（備份）"><i data-i="hourglass"></i></button>
   <button class="ib lg deskonly pinbtn" id="pinSide" title="釘住：點別的地方也不會自動縮小 (K)"><i data-i="pin"></i></button>
   <button class="ib lg" id="syncBtn" title="Google Drive 同步"><i data-i="cloudoff"></i></button>
   <button class="ib lg deskonly" id="keysBtn" title="快捷鍵 (?)"><i data-i="keyboard"></i></button>
@@ -803,12 +791,15 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
 <div id="setPop" class="popbg" hidden><div class="kbox setbox">
   <label class="srow deskonly" title="關掉的話工具列會一直顯示"><input type="checkbox" id="setAutoHead">滑鼠移到最左邊才顯示側邊欄</label>
   <hr class="deskonly">
+  <label class="lrow" title="生日"><i data-i="cake"></i><span>生日</span><input type="date" id="lifeBirth" min="1900-01-01" max="2999-12-31"></label>
+  <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><span>活到幾歲</span><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
+  <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><span>倒數到</span><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
+  <hr>
   <button class="sbtn" id="setSync" title="立即同步"></button>
   <button class="sbtn" id="setCloud" title="每次蓋掉雲端之前自動備份：一天內全留、30 天每天一份、一年每月一份"></button>
   <button class="sbtn" id="setDisc" title="中斷和 Google Drive 的連線（資料留在這台裝置和雲端）"></button>
   <button class="sbtn" id="setBackup" title="還原被同步覆蓋掉的那一份"></button>
   <hr class="mobonly">
-  <button class="sbtn mobonly" id="setLife" title="舊的星期倒數（備份）"></button>
   <button class="sbtn mobonly" id="setExport" title="匯出 JSON"></button>
   <button class="sbtn mobonly" id="setImport" title="匯入 JSON"></button>
 </div></div>
@@ -818,23 +809,6 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
   <div class="slotact"><button class="ib" id="slotAdd" title="加一個時間區塊"><i data-i="plus"></i></button><span class="spacer"></span>
     <button class="ib" id="slotX" title="取消 (Esc)"><i data-i="x"></i></button><button class="primary" id="slotOk" title="套用"><i data-i="check"></i></button></div>
 </div></div>
-<div id="life" hidden><div class="lifebox">
-  <div class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="lifeLeft"></b></div>
-  <div class="lifebar" id="lifeBar"><i></i></div>
-  <div class="lifecnt" id="lifeCnt"><span id="lifeLived" title="已經活了幾個星期"></span><span id="lifePct" title="已經過了多少"></span></div>
-  <label class="lrow" title="生日"><i data-i="cake"></i><input type="date" id="lifeBirth" min="1900-01-01" max="2999-12-31"></label>
-  <label class="lrow" title="倒數到幾歲（要先填生日）"><i data-i="heart"></i><input type="number" id="lifeAge" min="1" max="150" step="any" placeholder="歲"></label>
-  <label class="lrow" title="倒數到哪一天"><i data-i="flag"></i><input type="date" id="lifeEnd" min="1900-01-01" max="2999-12-31"></label>
-</div></div>
-<div id="goals" hidden>
-  <div class="gbar"><span class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="gLeft"></b></span><span class="lifebar" id="gBar" title="人生過了多少"><i></i></span>
-    <span id="gToday" title="今天確認了幾個"></span><span class="spacer"></span>
-    <button class="ib lg on" id="gJoin" title="把選到的合在一起：寫上名字，都完成了才做後面的" hidden><i data-i="join"></i></button><button class="ib lg" id="gFree" title="放一個空格子，再拉線接上去（在空白處點兩下也可以）"><i data-i="node"></i></button><button class="ib lg" id="gNow" title="只看現在能做的"></button><button class="ib lg" id="gFoldAll" title="全部收起／展開"><i data-i="layers"></i></button>
-    <button class="ib lg" data-g="text" id="gText" title="從倒數頁左邊的文字檔加進來（同名的不會重複）"><i data-i="note"></i></button><button class="ib lg" data-g="file" title="讀檔：文字檔會加進來（同名的不會重複），目標的 JSON 會取代"><i data-i="upload"></i></button><button class="ib lg" data-g="save" title="把目標存成檔案"><i data-i="download"></i></button><button class="ib lg" data-g="root" title="新增目標"><i data-i="plus"></i></button>
-    <input type="file" id="gFile" accept=".txt,.md,.json,text/plain,application/json" hidden></div>
-  <div id="gMap"></div>
-  <div id="pet"><div id="petCard" hidden><input id="petName" placeholder="幫牠取名字" maxlength="20"><div id="petInfo"></div></div><div id="petArt" role="button"></div></div>
-</div>
 <div id="gTip" hidden></div>
 <div id="goalPop" class="popbg" hidden><div class="kbox" id="goalBox"></div></div>
 <div id="money" hidden><div class="mwrap" id="mwrap"></div></div>
@@ -866,7 +840,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
       <button class="ib fav" id="favOnly" title="只顯示最愛事件 (F)" hidden><i data-i="heart"></i></button>
       <span id="maxB"></span>
       <span class="spacer"></span>
-      <button class="tab on" data-tab="paneTasks" title="任務 (1)"><i data-i="list"></i></button><button class="tab" data-tab="paneEvents" title="事件 (2)"><i data-i="sign"></i></button><button class="tab" data-tab="paneBlocks" title="待安排（拖到時間表）(3)"><i data-i="blocks"></i></button>
+      <button class="tab on" data-tab="paneTasks" title="任務 (1)"><i data-i="list"></i></button><button class="tab" data-tab="paneEvents" title="事件 (2)"><i data-i="sign"></i></button><button class="tab" data-tab="paneBlocks" title="待安排（拖到時間表）(3)"><i data-i="blocks"></i></button><button class="tab goalbtn" data-tab="goals" title="目標 (W)"></button>
     </h2>
     <div class="pane" id="paneTasks">
       <form class="add" id="form" autocomplete="off">
@@ -911,6 +885,15 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
     <div class="pane" id="paneBlocks" hidden>
       <div class="bev" id="blkEvs"></div>
       <div id="blkTasks" class="list"></div>
+    </div>
+    <div class="pane" id="goals" hidden>
+      <div class="gbar"><span class="lifenum" title="還剩幾個星期"><i data-i="hourglass"></i><b id="gLeft"></b></span><span class="lifebar" id="gBar" title="人生過了多少"><i></i></span>
+        <span id="gToday" title="今天確認了幾個"></span><span class="spacer"></span>
+        <button class="ib lg on" id="gJoin" title="把選到的合在一起：寫上名字，都完成了才做後面的" hidden><i data-i="join"></i></button><button class="ib lg" id="gFree" title="放一個空格子，再拉線接上去（在空白處點兩下也可以）"><i data-i="node"></i></button><button class="ib lg" id="gNow" title="只看現在能做的"></button><button class="ib lg" id="gFoldAll" title="全部收起／展開"><i data-i="layers"></i></button>
+        <button class="ib lg" data-g="file" title="讀檔：文字檔會加進來（同名的不會重複），目標的 JSON 會取代"><i data-i="upload"></i></button><button class="ib lg" data-g="save" title="把目標存成檔案"><i data-i="download"></i></button><button class="ib lg" data-g="root" title="新增目標"><i data-i="plus"></i></button>
+        <input type="file" id="gFile" accept=".txt,.md,.json,text/plain,application/json" hidden></div>
+      <div id="gMap"></div>
+      <div id="pet"><div id="petCard" hidden><input id="petName" placeholder="幫牠取名字" maxlength="20"><div id="petInfo"></div></div><div id="petArt" role="button"></div></div>
     </div>
   </section>
 </main>
@@ -1013,6 +996,7 @@ function syncMs(tasks){
 let lastSaved = null, undoStack = [], redoStack = [];
 const UNDO_MAX = 100;
 function save(){
+  goalSync();      // 排進時間表的目標和它的任務一起完成、改名（goals.js）
   syncMs(db.tasks);
   petKeep();       // 寵物今天有沒有吃飽（pet.js）
   const cur = JSON.stringify(db);
@@ -1650,7 +1634,7 @@ function cellMenu(key, td){
 }
 
 /* 拖曳：右邊的區塊 → 格子（排進去）；格子裡的任務 → 別的格子（改時間） */
-let gDrag = null;   // {kind:'task'|'ev'|'fav', id, from: 原本的格子 key 或 null}
+let gDrag = null;   // {kind:'task'|'ev'|'fav'|'goal'（ids）, id, from: 原本的格子 key 或 null}
 gridEl.addEventListener('dragstart', e=>{
   if(gridEl.querySelector('select')){ e.preventDefault(); return; }
   const ev=e.target.closest('[data-evdrag]'), el=ev || e.target.closest('[data-drag]'); if(!el) return;
@@ -1711,6 +1695,8 @@ gridEl.addEventListener('drop', e=>{
     if(g.from) removeTask(g.from, g.id);
     addTask(td.dataset.key, g.id);
     if(dlEnd(t)!=null && idx(date,slot)>=dlEnd(t)) warn='排在「'+esc(tn(t))+'」的 deadline 之後';
+  } else if(g.kind==='goal'){                                // 目標：排進去的是跟它連動的任務
+    for(const id of g.ids){ const n=goalBy(id); if(n) addTask(td.dataset.key, goalTask(n).id); }
   } else if(g.kind==='fav'){
     const f=db.favs[g.id]; if(!f) return;
     db.events.push({id:db.nextEv++, skip:[], name:f.name, date, ...evSpan(date,slot,f.len), rep:'none', until:null, cost:f.cost??1, ico:f.ico||null, short:f.short||null});
@@ -1762,7 +1748,9 @@ wrapEl.addEventListener('scroll', ()=>{
   }
 });
 
+let gridLate = false;                    // 時間表被藏起來時捲不動：等它出現再捲到今天
 function scrollToToday(){
+  gridLate = !wrapEl.clientHeight;
   let tr = gridEl.querySelector('tr.today');
   if(!tr){ rangeStart = addDays(todayStr(), -LOAD_DAYS); rangeDays = LOAD_DAYS*3; renderGrid(); tr = gridEl.querySelector('tr.today'); }
   wrapEl.scrollTop += tr.getBoundingClientRect().top - wrapEl.getBoundingClientRect().top - headH();
@@ -1996,7 +1984,7 @@ function updHideBtn(){
   const evPane = !$('paneEvents').hidden;
   const n = evPane ? (favOnly ? 0 : db.events.filter(ev=>ev.hide && (showDone||!evDone(ev))).length)
                    : db.tasks.filter(t=>t.parent==null && t.hide && (showDone||!t.done) && inGroup(t)).length;
-  const b=$('showHidden'); b.hidden = !$('paneBlocks').hidden; b.classList.toggle('on', showHidden);
+  const b=$('showHidden'); b.hidden = !$('paneBlocks').hidden || !$('goals').hidden; b.classList.toggle('on', showHidden);
   setBtn(b, showHidden?'eye':'eyeoff', (showHidden?'收起隱藏的':'顯示隱藏的')+'（'+n+' 個，時間表上一直都看得到）');
   if(n) b.insertAdjacentHTML('beforeend', '<span class="mcnt">'+n+'</span>');
 }
@@ -2255,7 +2243,7 @@ document.addEventListener('dragend', endDrag);
 // 全螢幕時要用到另一邊，就自動分成兩塊（which: 'a' 時間表、'b' 任務／事件）
 function needPanel(which){
   if(isMob()){ if(layout.page) setPage(null); if((layout.mv||'a')!==which) setMv(which); return; }
-  if(layout.max && layout.max!==which){ layout.max=null; applyLayout(); saveLayout(); renderGrid(); } }
+  if(layout.max && layout.max!==which){ layout.max=null; applyLayout(); saveLayout(); renderGrid(); if(gridLate) scrollToToday(); } }
 function goTo(nav){
   needPanel('b');
   if(nav[0]==='t'){
@@ -2281,11 +2269,10 @@ function goTo(nav){
 function showTab(id){
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on', b.dataset.tab===id));
   document.querySelectorAll('.pane').forEach(p=>p.hidden = p.id!==id);
-  $('showDone').hidden = id==='paneBlocks';
+  $('showDone').hidden = $('formBtn').hidden = id==='paneBlocks' || id==='goals';
   updHideBtn();
   $('favOnly').hidden = id!=='paneEvents';
-  $('formBtn').hidden = id==='paneBlocks';
-  try{ applyPage(); }catch(e){}   // 手機下面導覽列的亮燈
+  try{ applyPage(); layout.onGoals = id==='goals'; saveLayout(); }catch(e){}   // 手機下面導覽列的亮燈；記住是不是在看目標
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
@@ -2662,11 +2649,11 @@ function memoEdit(f, v){
 }
 $('memo').addEventListener('input', e=>{ if(e.target.dataset.mf) memoEdit(e.target.dataset.mf, e.target.value); });
 
-/* ===== 分頁：時間表／錢和資源／備忘錄／目標／舊的星期倒數（側邊欄下面） ===== */
+/* ===== 分頁：時間表／錢和資源／備忘錄（目標在右邊的分頁裡） ===== */
 function applyPage(){
   const p = layout.page||'';
-  document.body.classList.toggle('page-money', p==='money'); document.body.classList.toggle('page-memo', p==='memo'); document.body.classList.toggle('page-life', p==='life'); document.body.classList.toggle('page-goals', p==='goals');
-  $('money').hidden = p!=='money'; $('memo').hidden = p!=='memo'; $('life').hidden = p!=='life'; $('goals').hidden = p!=='goals';
+  document.body.classList.toggle('page-money', p==='money'); document.body.classList.toggle('page-memo', p==='memo');
+  $('money').hidden = p!=='money'; $('memo').hidden = p!=='memo';
   const pane = [...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
   document.querySelectorAll('.ptab').forEach(b=>b.classList.toggle('on', b.dataset.page===p
     && (!isMob() || p || ((layout.mv||'a')===b.dataset.mv && (b.dataset.mv==='a' || b.dataset.tab===pane || (pane==='paneBlocks' && b.dataset.tab==='paneTasks'))))));
@@ -2692,6 +2679,10 @@ document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
   if(isMob() && !b.dataset.page){ if(b.dataset.tab) showTab(b.dataset.tab); setMv(b.dataset.mv||'a'); }
 });
 applyPage();
+// 目標、舊的倒數頁以前是獨立的一頁：打開時換到現在的位置
+const goalTab = ()=>{ if(layout.page) setPage(null); needPanel('b'); showTab('goals'); };
+if(layout.page==='goals' || layout.page==='life'){ const g = layout.page==='goals'; layout.page = null; if(g){ layout.onGoals = true; if(isMob()) layout.mv = 'b'; } applyLayout(); saveLayout(); }
+showTab(layout.onGoals ? 'goals' : 'paneTasks');
 
 /* ===== 設定 ===== */
 function applyHead(){ document.body.classList.toggle('autohead', layout.autoHead!==false); $('setAutoHead').checked = layout.autoHead!==false; }
@@ -2702,14 +2693,8 @@ $('setAutoHead').onchange = e=>{ layout.autoHead = e.target.checked; applyHead()
 applyHead();
 
 /* ===== 星期倒數 =====
-   資料在 db.life（只存在瀏覽器和自己的 Google Drive） */
+   資料在 db.life（只存在瀏覽器和自己的 Google Drive）。日期在設定裡改；text、text2 是舊倒數頁的兩個文字檔，已經沒有畫面，資料留著 */
 const YEAR_DAYS = 365.2425;
-// 兩個文字檔，左 text、右 text2
-const lifeRts = [['text','life-'], ['text2','life2-']].map(([f, name])=>{
-  const rt = RichText({change(t){ if(t) db.life[f] = t; else delete db.life[f]; docSoon(); }, file: ()=>name+todayStr()});
-  $('life').append(rt.box); rt.el.addEventListener('blur', docFlush);
-  return [f, rt];
-});
 function lifeStats(){
   const {birth, end} = db.life, now = dayNum(todayStr());
   const weeks = n => Math.max(0, Math.floor(n/7));
@@ -2719,18 +2704,11 @@ function lifeStats(){
 }
 function renderLife(){
   const s = lifeStats(), n = x => x==null ? '' : x.toLocaleString('en-US');
-  $('goalBtn').innerHTML = icon('tree',18)+'<b>'+n(s.left)+'</b>';
-  $('goalBtn').title = '目標 (W)'+(s.left==null ? '' : '：還剩 '+n(s.left)+' 個星期');
-  $('lifeLeft').textContent = s.left==null ? '–' : n(s.left);
-  $('gLeft').textContent = $('lifeLeft').textContent; $('gBar').hidden = s.pct==null; $('gBar').firstElementChild.style.width = (s.pct||0)+'%';
-  $('lifeBar').hidden = s.pct==null; $('lifeBar').firstElementChild.style.width = (s.pct||0)+'%';
-  $('lifeCnt').hidden = s.lived==null;
-  $('lifeLived').innerHTML = icon('history',14)+n(s.lived);
-  $('lifePct').textContent = s.pct==null ? '' : s.pct.toFixed(1)+'%';
+  document.querySelectorAll('.goalbtn').forEach(b=>{ b.innerHTML = icon('tree',18)+'<b>'+n(s.left)+'</b>'; b.title = '目標 (W)'+(s.left==null ? '' : '：還剩 '+n(s.left)+' 個星期'); });
+  $('gLeft').textContent = s.left==null ? '–' : n(s.left); $('gBar').hidden = s.pct==null; $('gBar').firstElementChild.style.width = (s.pct||0)+'%';
   const set = (id, v)=>{ if(document.activeElement!==$(id)) $(id).value = v; };   // 正在打字的那格不要動
   set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
   $('lifeAge').disabled = !db.life.birth;
-  for(const [f, rt] of lifeRts) rt.set(db.life[f]||'');
   renderGoals();
 }
 initGoals();
@@ -3182,7 +3160,7 @@ const KEYS = [
   ['S',      'calendar', '時間表',                ()=>{ setPage(null); if(isMob()) setMv('a'); }],
   ['M',      'wallet',   '錢和資源（再按回時間表）', ()=>setPage(layout.page==='money'?null:'money')],
   ['O',      'note',     '備忘錄（再按回時間表）',   ()=>setPage(layout.page==='memo'?null:'memo')],
-  ['W',      'tree',     '目標（再按回時間表）',     ()=>setPage(layout.page==='goals'?null:'goals')],
+  ['W',      'tree',     '目標分頁',                ()=>goalTab()],
   ['T',      'target',   '回到今天',              ()=>$('today').click()],
   ['N',      'plus',     '新增（打開表單／新備忘錄）', ()=>layout.page==='memo' ? newMemo() : newItem()],
   ['1',      'list',     '任務分頁',              ()=>{ needPanel('b'); showTab('paneTasks'); }],
@@ -3207,11 +3185,11 @@ const KEYS = [
   ['Esc',    'x',        '關閉表單／取消',         null],
   ['?',      'keyboard', '快捷鍵說明',             ()=>toggleKeys()],
 ];
-function toggleMax(w){ layout.max = layout.max===w ? null : w; applyLayout(); saveLayout(); renderGrid(); }
+function toggleMax(w){ layout.max = layout.max===w ? null : w; applyLayout(); saveLayout(); renderGrid(); if(gridLate) scrollToToday(); }
 function newItem(){
   needPanel('b');
   let pane = [...document.querySelectorAll('.pane')].find(p=>!p.hidden).id;
-  if(pane==='paneBlocks'){ showTab('paneTasks'); pane='paneTasks'; }
+  if(pane==='paneBlocks' || pane==='goals'){ showTab('paneTasks'); pane='paneTasks'; }
   showForm();
   const f = $(pane==='paneEvents' ? 'eName' : 'fName');
   f.scrollIntoView({block:'nearest'}); f.focus();
@@ -3249,7 +3227,7 @@ document.addEventListener('keydown', e=>{
     if(isMob()){   // 視窗窄（手機版排版）：任務、事件也是獨立的一頁，順序跟左右滑動一樣
       e.preventDefault(); const L=MOB_SEQ.length; mobGo((mobPos()+(e.shiftKey?L-1:1))%L); return;
     }
-    const P=[null,'money','memo','goals'], n=P.indexOf(layout.page||null);
+    const P=[null,'money','memo'], n=P.indexOf(layout.page||null);
     e.preventDefault(); setPage(P[(n+(e.shiftKey?P.length-1:1))%P.length]); return;
   }
   if(layout.page && !['S','M','O','W','?','K'].includes(k) && !(layout.page==='memo' && k==='N')) return;   // 其他分頁只留換頁、說明、釘住（備忘錄多一個 N）
@@ -3695,12 +3673,12 @@ $('trash').addEventListener('drop', e=>{
 
 /* ===== 手機版的頁面順序（左右滑動、Tab 鍵共用） =====
    時間表 → 任務 → 事件 → 待安排 → 錢和資源 → 備忘錄 → 目標 */
-const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}, {page:'goals'}];
+const MOB_SEQ = [{mv:'a'}, {pane:'paneTasks'}, {pane:'paneEvents'}, {pane:'paneBlocks'}, {page:'money'}, {page:'memo'}, {pane:'goals'}];
 function mobPos(){
   if(layout.page) return MOB_SEQ.findIndex(s=>s.page===layout.page);
   if((layout.mv||'a')==='a') return 0;
   const p=[...document.querySelectorAll('.pane')].find(x=>!x.hidden)?.id;
-  return {paneTasks:1, paneEvents:2, paneBlocks:3}[p] ?? 1;
+  return {paneTasks:1, paneEvents:2, paneBlocks:3, goals:6}[p] ?? 1;
 }
 function mobGo(i){
   const s=MOB_SEQ[i];
@@ -3755,8 +3733,6 @@ function updSync(st, err, dirty){
 }
 $('setSync').innerHTML = icon('cloudup')+'立即同步';
 $('setDisc').innerHTML = icon('unlink')+'中斷 Google Drive 連線';
-$('setLife').innerHTML = icon('hourglass')+'舊的星期倒數';
-$('setLife').onclick = ()=>{ toggleSet(); setPage('life'); };
 $('setExport').innerHTML = icon('download')+'匯出 JSON';
 $('setImport').innerHTML = icon('upload')+'匯入 JSON';
 $('clipX').onclick = e=>{ e.stopPropagation(); cellClip=null; renderGrid(); };
