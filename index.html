@@ -108,6 +108,11 @@ body.mob .gfree{position:static}
 body.mob #gFree{display:none}
 .gjoin{display:flex;align-items:center;gap:38px}
 .gdot{flex:none;padding:1px 7px;border:1.5px solid var(--c);border-radius:999px;background:var(--panel);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.gpeek{display:flex;align-items:center;gap:6px;max-width:190px;padding:4px 8px;border:1.5px dashed color-mix(in srgb,var(--c) 45%,transparent);border-radius:9px;background:none;color:var(--muted);opacity:.85;font-size:12px;cursor:pointer}
+.gpeek span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.gpeek b{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+.gpeek:hover{opacity:1;color:var(--text)}
+body.mob .gpeek{align-self:flex-start;max-width:80%;min-height:34px}
 .gdot{cursor:pointer}
 .gdot:hover{border-color:var(--accent);color:var(--text)}
 .gp.mark{border-style:solid;border-radius:999px;padding:3px 12px 3px 4px;color:var(--text)}

@@ -282,6 +282,34 @@ function goalHosts(){
     if(far.length) goalBehind.set(n.id, far[far.length-1>>1].id);
   }
 }
+/* 只看現在的時候，後面還有事的地方留一個淡淡的影子：下一件的名字，和後面總共還有幾件 */
+let goalPeek = {next:new Map(), kids:new Map(), top:[]};       // next：目標 → [[在等誰, 後面的]…]；kids：目標 → 底下之後才做的；top：整個都還沒開始的
+function goalPeeks(){
+  goalPeek = {next:new Map(), kids:new Map(), top:[]}; if(!layout.gNow) return;
+  const see = new Set(), walk = n=>{ see.add(n.id); if(!goalFold().includes(n.id)) goalShown(n.id).forEach(walk); }; goalShown(null).forEach(walk);
+  const up = n=>n.p==null ? null : goalBy(n.p), hid = n=>!see.has(n.id) && !goalDone(n);
+  const seen = n=>{ let x = n; while(x && !see.has(x.id)) x = up(x); return x; };   // 畫面上最近的那一格上層
+  const inFold = n=>{ const x = seen(n); return !!x && x!==n && goalFold().includes(x.id); };
+  const at = n=>see.has(n.id) ? n : inFold(n) ? seen(n) : null;                    // 收起來的算在上層；其他沒畫出來的，算在它自己的影子後面
+  const L = db.goals.list.filter(n=>hid(n) && !inFold(n)), got = new Map();
+  for(const n of L){ const w = [...new Set(goalWait(n).map(at).filter(Boolean))]; if(w.length) got.set(n.id, w); }
+  for(const n of L){
+    const w = got.get(n.id);
+    if(w){
+      if(got.has(n.p)) continue;                               // 上層已經留影子了
+      const h = w.at(-1).id, key = w.map(x=>x.id).sort().join(), l = goalPeek.next.get(h) || [], g = l.find(x=>x[0]===key);
+      if(g) g[1].push(n); else l.push([key, [n]]); goalPeek.next.set(h, l);
+    } else if(!goalWait(n).length){
+      if(n.p==null) goalPeek.top.push(n); else if(see.has(n.p)) goalPeek.kids.set(n.p, [...(goalPeek.kids.get(n.p)||[]), n]);
+    }
+  }
+}
+function goalGhost(l, key, col){
+  const all = new Set(), q = [...l];                          // 後面全部：下一層，還有等它們的
+  while(q.length){ const n = q.pop(); if(all.has(n) || goalDone(n)) continue; all.add(n); q.push(...goalKids(n.id), ...db.goals.list.filter(x=>x.after.includes(n.id))); }
+  const L = [...all].sort((a, b)=>l.includes(b)-l.includes(a)), more = L.length-1;
+  return '<button class="gpeek" data-g="peek" data-to="'+l[0].id+'" data-k="'+key+'" style="--c:'+col+'" title="之後：'+esc(L.slice(0, 8).map(goalName).join('、')+(L.length>8 ? '…' : ''))+'（點一下全部顯示）"><span>'+esc(goalName(l[0]))+'</span>'+(more ? '<b>+'+more+'</b>' : '')+'</button>';
+}
 let goalTail = new Map();                                    // 目標 → 線從哪幾格接出去（有下一層就是下一層的最右邊）
 let goalEdges = [];                                          // [從, 到, 顏色, 是不是收攏到邊界]
 function goalNode(n, root){
@@ -311,6 +339,11 @@ function goalNode(n, root){
     const k = 'h'+n.id; goalEdges.push([key, k, col]); const g = group(off, k); ends.push(...g.ends);
     h += '<div class="glater"><div class="gcut"><div class="gcb dot" data-k="'+k+'"></div></div><div class="grest"><div class="gst">'+g.h+'</div></div></div>';
   }
+  const pk = fold ? null : goalPeek.kids.get(n.id);
+  if(pk){
+    const k = 'h'+n.id, g = 'pk'+n.id; goalEdges.push([key, k, col], [k, g, col, false, false, true]);
+    h += '<div class="glater"><div class="gcut"><div class="gcb dot" data-k="'+k+'"></div></div><div class="grest"><div class="gst">'+goalGhost(pk, g, col)+'</div></div></div>';
+  }
   // 做完這個才做的，直接接在後面。要等好幾個（或這個有好幾個下一層）：線先收到一個合併節點，再往後
   if(!ends.length) ends = [key];
   goalTail.set(n.id, ends);
@@ -333,6 +366,10 @@ function goalNode(n, root){
     if(join) for(const d of deps) goalEdges.push(['@'+d.id, jk, goalColor(goalUp(d).at(-1)), true]);
     next += join ? '<div class="gjoin"><span class="gdot" data-g="name" data-k="'+jk+'" data-w="'+w+'" title="'+esc(deps.map(goalName).join('、'))+' 都完成之後（點一下：寫上名字）">'+cnt.d+'/'+cnt.t+'</span><div class="gaf">'+x+'</div></div>' : x;
   }
+  for(const [w, l] of goalPeek.next.get(n.id)||[]){
+    const k = 'pn'+n.id+'-'+w; next += goalGhost(l, k, goalColor(goalUp(l[0]).at(-1)));
+    for(const d of w.split(',')) goalEdges.push(['@'+d, k, goalColor(goalUp(goalBy(+d)).at(-1)), true, false, true]);
+  }
   if(after.length) ends = after;
   return {h:'<div class="gn" style="--c:'+col+'">'+goalPill(n, root)+(h ? '<div class="gk">'+h+'</div>' : '')+(next ? '<div class="gaf">'+next+'</div>' : '')+'</div>', ends};
 }
@@ -341,11 +378,11 @@ function renderMap(){
   const empty = !db.goals.list.length, m = $('gMap');
   $('gNow').classList.toggle('on', !!layout.gNow); $('gNow').innerHTML = icon(layout.gNow ? 'eyeoff' : 'eye');
   $('gJoin').hidden = goalPicked().length<2;
-  goalEdges = []; goalTail = new Map(); goalHosts();
+  goalEdges = []; goalTail = new Map(); goalHosts(); goalPeeks();
   m.innerHTML = empty
     ? '<div class="gempty">'
       + '<button class="ib" data-g="file" title="從文字檔做成目標圖">'+icon('upload',26)+'</button><button class="ib" data-g="root" title="新增目標">'+icon('plus',26)+'</button></div>'
-    : '<div class="gtree"><div class="gz now" title="現在能做的">'+'現在</div><div class="gz late" title="之後">'+'之後</div><svg></svg>'+goalShown(null).filter(n=>!n.xy).map(n=>goalNode(n, true).h).join('')
+    : '<div class="gtree"><div class="gz now" title="現在能做的">'+'現在</div><div class="gz late" title="之後">'+'之後</div><svg></svg>'+goalShown(null).filter(n=>!n.xy).map(n=>goalNode(n, true).h).join('')+(goalPeek.top.length ? goalGhost(goalPeek.top, 'ptop', goalColor(goalUp(goalPeek.top[0]).at(-1))) : '')
       + goalShown(null).filter(n=>n.xy).map(n=>{ for(const d of goalWait(n)) goalEdges.push(['@'+d.id, 'n'+n.id, goalColor(goalUp(d).at(-1)), false, true]);
           return '<div class="gfree" style="left:max(8px,calc(var(--x) + '+n.xy[0]+'px));top:'+Math.max(0, n.xy[1])+'px">'+goalNode(n).h+'</div>'; }).join('')+'</div>';
   drawLines();
@@ -388,12 +425,12 @@ function drawLines(){
   for(const e of tree.querySelectorAll('[data-k]')){ const r = e.getBoundingClientRect(); pos.set(e.dataset.k, {l:r.left-o.left, r:r.right-o.left, y:(r.top+r.bottom)/2-o.top, out:!!e.closest('.gout')}); }
   let h = '';
   const E = goalEdges.flatMap(([p, ...x])=>p[0]==='@' ? (goalTail.get(+p.slice(1))||[]).map(t=>[t, ...x]) : [[p, ...x]]);
-  for(const [p, q, col, end, free] of E){
+  for(const [p, q, col, end, free, dim] of E){
     const a = pos.get(p), b = pos.get(q); if(!a || !b) continue;
     if(free){ h += '<path d="'+goalCurve(a.r, a.y, b.l, b.y)+'" stroke="'+col+'" opacity=".6"/>'; continue; }
     // 彎的部分只在兩欄中間的空隙，其他都走直的，線才不會穿過別格
     const late = end || (!a.out && b.out), x0 = late ? Math.max(a.r, b.l-GOAL_GAP) : a.r, x1 = late ? b.l : Math.min(b.l, a.r+GOAL_GAP), m = (x0+x1)/2;
-    h += '<path d="M'+a.r+' '+a.y+'H'+x0+'C'+m+' '+a.y+' '+m+' '+b.y+' '+x1+' '+b.y+'H'+b.l+'" stroke="'+col+'" opacity=".5"/>';
+    h += '<path d="M'+a.r+' '+a.y+'H'+x0+'C'+m+' '+a.y+' '+m+' '+b.y+' '+x1+' '+b.y+'H'+b.l+'" stroke="'+col+'" opacity=".5"'+(dim ? ' stroke-dasharray="2 5"' : '')+'/>';
   }
   tree.querySelector(':scope > svg').innerHTML = h;
 }
@@ -519,6 +556,7 @@ function initGoals(){
     if(a==='save') return goalExport();
     if(a==='file') return $('gFile').click();
     if(a==='name') return nameJoin(b.dataset.w);
+    if(a==='peek'){ layout.gNow = false; saveLayout(); renderMap(); return m.querySelector('.gp[data-id="'+b.dataset.to+'"]')?.scrollIntoView({block:'center', inline:'center', behavior:'smooth'}); }
     if(!n) return;
     if(a==='end'){ n.done = todayStr(); save(); return renderLife(); }
     if(a==='open' && (e.ctrlKey || e.metaKey || e.shiftKey)){ const x = new Set(goalSel); x.delete(id) || x.add(id); return goalPick(x); }
@@ -647,7 +685,7 @@ function initGoals(){
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
   });
   m.addEventListener('dblclick', e=>{                        // 空白處點兩下：放一個空格子
-    const tree = m.querySelector('.gtree'); if(!tree || isMob() || e.target.closest('.gp,.gcb,.gdot,button,a')) return;
+    const tree = m.querySelector('.gtree'); if(!tree || isMob() || e.target.closest('.gp,.gcb,.gdot,.gpeek,button,a')) return;
     const o = tree.getBoundingClientRect(); addFree(e.clientX-o.left-12, e.clientY-o.top-14);
   });
   // 框選：在空白處按住拉一個框；點一下空白處或 Esc 取消，Ctrl+點 加減一個，Delete 刪掉選到的
