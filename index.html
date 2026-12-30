@@ -159,7 +159,8 @@ body.mob .grest{display:contents}
 .gck.no{border-color:color-mix(in srgb,var(--muted) 45%,transparent);color:var(--muted)}
 .gck.no:hover{border-color:var(--warn);color:var(--warn)}
 .gck.no.on{border-color:var(--behind);background:var(--behind);color:#fff}
-.gp.fail .gt{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--behind)}
+.gp.ok .gt,.petask .ok span{color:color-mix(in srgb,#22c55e 75%,var(--text));font-weight:600}
+.gp.fail .gt,.petask .fail span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--behind)}
 .gempty{height:100%;display:flex;align-items:center;justify-content:center;gap:16px}
 .gempty .ib{padding:18px;border:1px dashed var(--line2);border-radius:12px}
 /* 寵物（pet.js） */
@@ -183,6 +184,13 @@ body.mob .grest{display:contents}
 #petCard[hidden]{display:none}
 #petInfo{display:flex;flex-direction:column;gap:5px;font-size:13px}
 #petInfo small{color:var(--muted)}
+#petAsk{position:absolute;right:50%;bottom:100%;transform:translateX(30%);padding:4px 10px;border:1px solid #a48fd0;border-radius:12px 12px 2px 12px;background:var(--panel);color:var(--text);font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+#petCard:not([hidden]) ~ #petAsk{display:none}
+.petask{display:flex;flex-direction:column;gap:6px;max-height:min(300px,45vh);overflow:auto;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.petask>div{display:flex;align-items:center;gap:6px}
+.petask span{flex:1;min-width:0;overflow-wrap:anywhere}
+.petask .gck{width:22px;height:22px}
+body.mob .petask .gck{width:30px;height:30px}
 #petInfo .lifebar{width:100%}
 @keyframes petbreathe{50%{transform:scale(1.03,.97)}}
 @keyframes petweak{0%,100%{transform:scale(.93,.98)}50%{transform:scale(.96,.94) rotate(-2deg)}}
@@ -963,7 +971,7 @@ body.mob #fCancel,body.mob #eCancel{display:inline-flex!important;min-width:44px
         <button class="ib lg" data-g="file" title="讀檔：文字檔會加進來（同名的不會重複），目標的 JSON 會取代"><i data-i="upload"></i></button><button class="ib lg" data-g="save" title="把目標存成檔案"><i data-i="download"></i></button><button class="ib lg" data-g="root" title="新增目標"><i data-i="plus"></i></button>
         <input type="file" id="gFile" accept=".txt,.md,.json,text/plain,application/json" hidden></div>
       <div id="gMap"></div>
-      <div id="pet"><div id="petCard" hidden><input id="petName" placeholder="幫牠取名字" maxlength="20"><div id="petInfo"></div></div><div id="petArt" role="button"></div></div>
+      <div id="pet"><div id="petCard" hidden><input id="petName" placeholder="幫牠取名字" maxlength="20"><div id="petInfo"></div></div><button id="petAsk" title="昨天有沒選的" hidden></button><div id="petArt" role="button"></div></div>
     </div>
   </section>
 </main>

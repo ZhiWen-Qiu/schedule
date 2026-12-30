@@ -20,13 +20,19 @@ const petNeed = c => Math.ceil(c.all/2);                     // 今天做到幾�
 // 整天沒吃飽的有幾天（今天不算）
 function petMissed(){
   const l = db.goals.pet?.last; if(!l || !petStage(petPoints())) return 0;
-  return Math.max(0, Math.round((Date.parse(todayStr())-Date.parse(l))/864e5)-1);
+  return Math.max(0, Math.round((Date.parse(todayStr())-Date.parse(l))/864e5)-1-(goalAsks().length ? 1 : 0));   // 昨天的還可以補選：先不算
 }
 const petDead = () => !!db.goals.pet?.dead || petMissed()>=PET_LIFE;
 // 每次存檔前記下今天有沒有吃飽（主程式的 save 會呼叫，跟那次修改算同一步，復原時一起退回去）
 function petKeep(){
   if(!db.goals?.list) return;
   const p = db.goals.pet ||= {}, td = todayStr(), c = goalToday();
+  goalRoll();
+  // 昨天補選到一半以上：算昨天有吃飽
+  const y = addDays(td, -1), ids = goalAskIds(), one = db.goals.list.filter(n=>n.done===y).length;
+  if(!p.dead && p.last && p.last!==y && ids.length && ids.filter(id=>db.goals.log[y]?.includes(id)).length+one>=Math.ceil((ids.length+one)/2)){
+    if(p.last<y) p.last = y; else if(p.last===td && (p.prev||'')<y) p.prev = y;
+  }
   if(petDead()){ p.dead ||= td; return; }
   if(!p.last || !petStage(petPoints())) p.last = p.prev = addDays(td, -1);
   if(c.ok>=petNeed(c)){ if(p.last!==td){ p.prev = p.last; p.last = td; } }
@@ -95,6 +101,16 @@ function petSvg(stage, mood){
 }
 
 /* ---- 放在頁面上 ---- */
+// 昨天沒選的：打開資料時列出來，選完的先留在上面（選錯可以改），關掉才收起來
+let petAsk = null;
+function petAskHtml(){
+  const y = addDays(todayStr(), -1); if(petAsk?.d!==y) petAsk = {d:y, ids:[]};
+  petAsk.ids = [...new Set([...petAsk.ids, ...goalAsks().map(n=>n.id)])];
+  const L = petAsk.ids.map(goalBy).filter(n=>n && n.rep && !n.done); if(!L.length) return '';
+  return '<div class="petask"><b>昨天有做到嗎？</b>'+L.map(n=>{ const ok = goalTicked(n, y), no = goalFailed(n, y);
+    return '<div class="'+(ok?'ok':no?'fail':'')+'" data-id="'+n.id+'" style="--c:'+goalColor(goalUp(n).at(-1))+'"><span>'+esc(goalName(n))+'</span><button class="gck rep'+(ok?' on':'')+'" data-y="tick" title="昨天做到了">'+icon('check',12)+'</button><button class="gck rep no'+(no?' on':'')+'" data-y="fail" title="昨天失敗">'+icon('x',11)+'</button></div>'; }).join('')
+    + '<small>今天沒選的，明天自動算失敗</small></div>';
+}
 let petSeen = null;                                          // 上一次畫的分數：變多了才慶祝
 function petPop(txt){                                        // 從頭上冒出來的小字
   const s = document.createElement('span'); s.className = 'petup'; s.textContent = txt; s.style.left = 25+Math.random()*50+'%';
@@ -108,11 +124,13 @@ function renderPet(){
   el.style.setProperty('--size', dead ? '96px' : Math.round(70+(s+pct)*11)+'px');
   $('petArt').title = dead ? (name||'小惡魔')+'餓死了' : (name || PET_STAGES[s][1])+(miss ? '：餓了 '+miss+' 天' : '');
   if(document.activeElement!==$('petName')) $('petName').value = name||'';
-  $('petInfo').innerHTML = dead
+  const ask = goalAsks().length; $('petAsk').hidden = !ask || dead; $('petAsk').textContent = '昨天？ '+ask;
+  if($('petCard').hidden) petAsk = null;
+  $('petInfo').innerHTML = (dead ? '' : petAskHtml())+(dead
     ? '<b>餓死了…</b><small>連續 '+PET_LIFE+' 天沒吃飽，長到「'+PET_STAGES[s][1]+'」</small><button class="primary" id="petNew">重新養一顆蛋</button>'
     : '<b>'+PET_STAGES[s][1]+'</b><span class="lifebar"><i style="width:'+pct*100+'%"></i></span><span>'+(next ? '再 '+(next[0]-p)+' 分長大' : '長到最大了')+'</span>'
       + (!s ? '' : (miss ? '<span class="petwarn">餓了 '+miss+' 天，再 '+(PET_LIFE-miss)+' 天會餓死</span>' : '')+'<span>'+(need>0 ? '今天再完成 '+need+' 個就吃飽' : '今天吃飽了')+'</span>')
-      + '<small>每日目標 +1，完成一個目標 +5<br>目前 '+p+' 分</small>';
+      + '<small>每日目標 +1，完成一個目標 +5<br>目前 '+p+' 分</small>');
   if(petSeen!=null && p>petSeen && !dead && !$('goals').hidden){
     petJump(); petPop('+'+(p-petSeen)); petPop('♥');
     if(s>petStage(petSeen)){ for(let i=0;i<6;i++) setTimeout(petPop, i*120, '✦'); toast('長大了：'+PET_STAGES[s][1]); }
@@ -137,10 +155,17 @@ function initPet(){
     };
     art.addEventListener('pointermove', move); art.addEventListener('pointerup', end); art.addEventListener('pointercancel', end);
   });
-  info.addEventListener('click', e=>{ if(e.target.id==='petNew'){ petAgain(); info.hidden = true; } });
+  $('petAsk').onclick = ()=>{ info.hidden = false; renderPet(); };
+  info.addEventListener('click', e=>{
+    if(e.target.id==='petNew'){ petAgain(); info.hidden = true; }
+    const b = e.target.closest('[data-y]'); if(!b || !petAsk) return;
+    const n = goalBy(+b.closest('[data-id]').dataset.id), y = petAsk.d; if(!n) return;
+    if(b.dataset.y==='tick') goalTick(n, y); else goalFail(n, y);
+    save(); renderLife();
+  });
   $('petName').addEventListener('input', e=>{ (db.goals.pet ||= {}).name = e.target.value; docSoon(); });
   $('petName').addEventListener('keydown', e=>{ if((e.key==='Enter' && !e.isComposing) || e.key==='Escape'){ e.stopPropagation(); e.target.blur(); info.hidden = true; } });
   $('petName').addEventListener('blur', docFlush);
-  document.addEventListener('pointerdown', e=>{ if(!info.hidden && !el.contains(e.target)) info.hidden = true; });
+  document.addEventListener('pointerdown', e=>{ if(!info.hidden && !el.contains(e.target)){ info.hidden = true; renderPet(); } });
   addEventListener('resize', petPlace);
 }

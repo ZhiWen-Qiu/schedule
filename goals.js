@@ -182,6 +182,26 @@ function goalUnfail(n, date){
   const f = db.goals.fail; if(!f?.[date]) return;
   f[date] = f[date].filter(id=>id!==n.id); if(!f[date].length) delete f[date];
 }
+/* 昨天沒選的，今天還可以補選；再過一天就自動算失敗
+   g.due = {d, ids}：最近一次存檔那天有哪些每天做的；g.ask：昨天的那一份（要補選的）
+   只在存檔時寫進資料（goalRoll），光打開網頁不會改資料，才不會蓋掉別台的修改 */
+const goalDues = () => db.goals.list.filter(n=>n.rep && !n.done && !goalLoose(n) && goalState(n)==='now').map(n=>n.id);
+function goalAskIds(){                                       // 昨天有哪些每天做的
+  const g = db.goals, td = todayStr(), y = addDays(td, -1);
+  if(g.due?.d===td) return g.ask?.d===y ? g.ask.ids : [];
+  if(g.due) return g.due.d<td ? g.due.ids : [];
+  return g.log[y] || g.fail?.[y] ? goalDues() : [];          // 還沒有名單的舊資料：昨天有打過勾才問
+}
+const goalAsks = () => { const y = addDays(todayStr(), -1); return goalAskIds().map(goalBy).filter(n=>n && n.rep && !n.done && !goalTicked(n, y) && !goalFailed(n, y)); };
+function goalRoll(){
+  const g = db.goals, td = todayStr(), y = addDays(td, -1), ask = goalAskIds();
+  if(g.due?.d>td) return;
+  const lose = (d, ids)=>{ for(const id of ids){ const n = goalBy(id); if(n && n.rep && !n.done && !goalTicked(n, d) && !goalFailed(n, d)) goalFail(n, d); } };
+  if(g.ask && g.ask.d<y) lose(g.ask.d, g.ask.ids);
+  if(g.due) for(let d = g.due.d, i = 0; d<y && i<400; d = addDays(d, 1), i++) lose(d, g.due.ids);
+  if(ask.length) g.ask = {d:y, ids:ask}; else delete g.ask;
+  g.due = {d:td, ids:goalDues()};
+}
 function goalFail(n, date){
   if(goalFailed(n, date)) return goalUnfail(n, date);
   if(goalTicked(n, date)) goalTick(n, date);
@@ -270,7 +290,7 @@ function goalPill(n, root){
   const all = goalKids(n.id), fold = all.length && goalFold().includes(n.id), st = goalState(n), c = goalCount(n), td = todayStr();
   const wait = goalWait(n);
   const tip = st==='done' ? '完成' : wait.length ? '先完成：'+wait.map(goalName).join('、') : st==='lock' ? '「'+goalName(goalBlocks(n)[0])+'」還不能開始' : '';
-  return '<div class="gp '+st+(mark?' mark':'')+(n.xy?' free':root?' root':'')+(goalSel.has(n.id)?' sel':'')+(goalFailed(n, td)?' fail':'')+'" data-id="'+n.id+'" data-k="n'+n.id+'" draggable="'+!isMob()+'"'+(tip ? ' title="'+esc(tip)+'"' : '')+'>'
+  return '<div class="gp '+st+(mark?' mark':'')+(n.xy?' free':root?' root':'')+(goalSel.has(n.id)?' sel':'')+(goalFailed(n, td)?' fail':n.rep && !n.done && goalTicked(n, td)?' ok':'')+'" data-id="'+n.id+'" data-k="n'+n.id+'" draggable="'+!isMob()+'"'+(tip ? ' title="'+esc(tip)+'"' : '')+'>'
     + '<div class="gr">'
     + (mark ? '<span class="gcnt">'+(n.after.length>1 ? goalDeps(n).filter(goalDone).length+'/'+n.after.length : (c=>c.d+'/'+c.t)(goalCount(goalBy(n.after[0]))))+'</span>' : '')
     + (mark ? '' : st==='lock' || st==='later' ? ''
@@ -405,7 +425,11 @@ const GOAL_GAP = 38, GOAL_EDGE = 20;                        // 兩欄的空隙�
 const goalCurve = (x, y, X, Y)=>{ const d = Math.max(40, Math.abs(X-x)/2); return 'M'+x+' '+y+'C'+(x+d)+' '+y+' '+(X-d)+' '+Y+' '+X+' '+Y; };
 let goalX = 0;                                               // 共用那條直線的位置
 function drawLines(){
-  const tree = $('gMap').querySelector('.gtree'); if(!tree || !tree.offsetParent || isMob()) return;
+  const tree = $('gMap').querySelector('.gtree'); if(!tree || !tree.offsetParent) return;
+  if(isMob()){                                               // 從電腦的寬度縮成手機：把電腦排的位置清掉
+    for(const e of tree.querySelectorAll('.gout,[style*="margin-left"]')){ e.classList.remove('gout'); e.style.left = e.style.top = e.style.marginLeft = ''; }
+    tree.style.minWidth = tree.style.minHeight = ''; return;
+  }
   // 先量最寬的一列到哪裡，直線放在那裡；再把每一列往右推：葉子的右緣靠齊直線，「之後」的小點壓在直線上
   const now = e=>!e.closest('.glater,.gaf,.gfree'), rows = [...tree.querySelectorAll('.glater')].filter(e=>now(e.parentElement));
   const leaves = [...tree.querySelectorAll('.gk > .gn, .gtree > .gn')].filter(e=>now(e) && !e.querySelector(':scope > .gk'));
@@ -431,6 +455,17 @@ function drawLines(){
     g.top = top(g); put.push(g);
   }
   for(const g of put) for(const [x, y] of g.it) x.e.style.top = g.top+y-x.p.t+'px';
+  // 要等好幾個的：一定畫在它們全部的右邊，線才不會倒著彎回來
+  for(let i=0, ch=true; ch && i<30; i++){
+    ch = false; const K = new Map([...tree.querySelectorAll('.gout [data-k]')].map(e=>[e.dataset.k, e]));
+    for(const [p, q, , end] of goalEdges){
+      const e = end && K.get(q); if(!e) continue;
+      const r = Math.max(...(p[0]==='@' ? goalTail.get(+p.slice(1))||[] : [p]).map(k=>K.get(k)).filter(Boolean).map(x=>box(x).r)), d = r+GOAL_GAP-box(e).l;
+      if(d<=1 || !Number.isFinite(d)) continue;
+      let x = e; while(x.parentElement && !x.parentElement.matches('.gaf,.gst')) x = x.parentElement;
+      x.style.marginLeft = (parseFloat(x.style.marginLeft)||0)+d+'px'; ch = true;
+    }
+  }
   tree.style.minWidth = 'max(100%,'+Math.max(goalX+240, ...out.map(e=>box(e).r+30))+'px)';
   tree.style.minHeight = 'max(100%,'+Math.max(0, ...put.map(g=>g.top+g.h+18))+'px)';
   tree.style.setProperty('--x', goalX+'px');
