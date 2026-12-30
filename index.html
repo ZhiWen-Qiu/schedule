@@ -68,8 +68,12 @@ body.autohead header:hover,body.autohead header:has(:focus-visible){transform:no
 #lifeBtn b{font-size:12px;line-height:1.2}
 #lifeBtn b:empty{display:none}
 body.mob #lifeBtn{padding:4px 0}
-#life{flex:1;min-height:0;padding:12px 16px;display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr);gap:24px}
+#life{flex:1;min-height:0;padding:12px 16px;display:grid;grid-template-columns:minmax(260px,360px) minmax(0,1fr) minmax(0,1fr);gap:24px}
 #life[hidden]{display:none}
+@media (max-width:1000px){   /* 視窗窄：兩個文字檔改成上下排 */
+  #life{grid-template-columns:minmax(260px,360px) minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr))}
+  .lifebox{grid-row:1/3}
+}
 .lifebox{display:flex;flex-direction:column;gap:18px;width:100%;max-width:420px;margin:auto;min-width:0}
 .lifenum{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--accent)}
 .lifenum svg{width:36px;height:36px}
@@ -458,6 +462,7 @@ body.mob #alerts{margin:6px 6px 0}
 body.mob #money,body.mob #memo,body.mob #life{padding:8px}
 body.mob #life{display:block;overflow:auto}
 body.mob .lifebox{padding:16px 8px 20px;margin:0 auto}
+body.mob #life .rtbox + .rtbox{margin-top:20px}
 body.mob .medit{height:auto}
 body.mob .rtbar{top:-8px}
 body.mob .rt{overflow:visible;min-height:50vh;padding:12px 14px;font-size:16px}
@@ -777,7 +782,7 @@ function load(){
 function normalize(d){
   if(!d || !d.tasks) d = {tasks:[], assign:{}, nextId:1};
   d.events ||= []; d.nextEv ||= 1; d.favs ||= [];
-  d.life ||= {};   // 星期倒數 {birth, end, text}：自己在畫面上填，不寫在程式碼裡
+  d.life ||= {};   // 星期倒數 {birth, end, text, text2}：自己在畫面上填，不寫在程式碼裡
   d.memos ||= []; d.nextMemo ||= 1;
   d.money ||= moneySeed(); d.money.goals ||= []; d.money.items ||= []; d.money.res ||= [];
   // 好幾份時間表：目前這份的任務和格子放在 d.tasks／d.assign，其他份收在 sheets[i].data
@@ -2525,8 +2530,12 @@ applyHead();
 /* ===== 星期倒數 =====
    資料在 db.life（只存在瀏覽器和自己的 Google Drive） */
 const YEAR_DAYS = 365.2425;
-const lifeRt = RichText({change(t){ if(t) db.life.text = t; else delete db.life.text; docSoon(); }, file: ()=>'life-'+todayStr()});
-$('life').append(lifeRt.box); lifeRt.el.addEventListener('blur', docFlush);
+// 兩個文字檔，左 text、右 text2
+const lifeRts = [['text','life-'], ['text2','life2-']].map(([f, name])=>{
+  const rt = RichText({change(t){ if(t) db.life[f] = t; else delete db.life[f]; docSoon(); }, file: ()=>name+todayStr()});
+  $('life').append(rt.box); rt.el.addEventListener('blur', docFlush);
+  return [f, rt];
+});
 function lifeStats(){
   const {birth, end} = db.life, now = dayNum(todayStr());
   const weeks = n => Math.max(0, Math.floor(n/7));
@@ -2546,7 +2555,7 @@ function renderLife(){
   const set = (id, v)=>{ if(document.activeElement!==$(id)) $(id).value = v; };   // 正在打字的那格不要動
   set('lifeBirth', db.life.birth||''); set('lifeEnd', db.life.end||''); set('lifeAge', s.age);
   $('lifeAge').disabled = !db.life.birth;
-  lifeRt.set(db.life.text||'');
+  for(const [f, rt] of lifeRts) rt.set(db.life[f]||'');
 }
 for(const [id, f] of [['lifeBirth','birth'],['lifeEnd','end']]) $(id).onchange = e=>{
   if(!e.target.validity.valid) return;   // 年份打到一半
