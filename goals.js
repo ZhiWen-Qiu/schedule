@@ -368,20 +368,23 @@ function goalNode(n, root){
   // 這個現在能做，但底下有些要之後：收到直線上的一個小點，再往右接
   const off = goalState(n)==='now' ? kids.filter(k=>!/now|done/.test(goalState(k)) && !goalWait(k).length) : [];
   const now = group(kids.filter(k=>!off.includes(k)), key);
-  let h = now.h, ends = now.ends;
-  if(off.length){
+  let h = now.h, ends = now.ends, next = '';
+  const pk = fold ? null : goalPeek.kids.get(n.id);
+  const tip = !h && n.p!=null && !!(off.length || pk);        // 底下只剩「之後」的：自己就是現在要做的，一樣靠齊直線，底下的直接接在後面
+  if(tip && off.length){ const g = group(off, key); next += g.h; ends.push(...g.ends); }
+  else if(off.length){
     const k = 'h'+n.id; goalEdges.push([key, k, col]); const g = group(off, k); ends.push(...g.ends);
     h += '<div class="glater"><div class="gcut"><div class="gcb dot" data-k="'+k+'"></div></div><div class="grest"><div class="gst">'+g.h+'</div></div></div>';
   }
-  const pk = fold ? null : goalPeek.kids.get(n.id);
-  if(pk){
+  if(pk && tip){ const g = 'pk'+n.id; goalEdges.push([key, g, col, false, false, true]); next += goalGhost(pk, g, col); }
+  else if(pk){
     const k = 'h'+n.id, g = 'pk'+n.id; goalEdges.push([key, k, col], [k, g, col, false, false, true]);
     h += '<div class="glater"><div class="gcut"><div class="gcb dot" data-k="'+k+'"></div></div><div class="grest"><div class="gst">'+goalGhost(pk, g, col)+'</div></div></div>';
   }
   // 做完這個才做的，直接接在後面。要等好幾個（或這個有好幾個下一層）：線先收到一個合併節點，再往後
   if(!ends.length) ends = [key];
   goalTail.set(n.id, ends);
-  let next = ''; const sets = new Map(), after = [];
+  const sets = new Map(), after = [];
   for(const k of db.goals.list) if(goalBehind.get(k.id)===n.id){ const w = [...k.after].sort().join(); sets.set(w, [...(sets.get(w)||[]), k]); }
   for(const [w, all] of sets){
     const deps = w.split(',').map(x=>goalBy(+x)), l = all.filter(k=>!goalMark(k));
@@ -395,7 +398,7 @@ function goalNode(n, root){
     let x = '';
     for(const k of l){
       const c = goalColor(goalUp(k).at(-1)), o = goalNode(k); x += o.h; after.push(...o.ends);
-      if(join) goalEdges.push([jk, 'n'+k.id, c]); else goalEdges.push([key, 'n'+k.id, c]);
+      if(join) goalEdges.push([jk, 'n'+k.id, c]); else goalEdges.push(tip && off.length ? ['@'+n.id, 'n'+k.id, c, true] : [key, 'n'+k.id, c]);
     }
     if(join) for(const d of deps) goalEdges.push(['@'+d.id, jk, goalColor(goalUp(d).at(-1)), true]);
     next += join ? '<div class="gjoin"><span class="gdot" data-g="name" data-k="'+jk+'" data-w="'+w+'" title="'+esc(deps.map(goalName).join('、'))+' 都完成之後（點一下：寫上名字）">'+cnt.d+'/'+cnt.t+'</span><div class="gaf">'+x+'</div></div>' : x;
