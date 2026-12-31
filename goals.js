@@ -420,7 +420,6 @@ function renderMap(){
     ? '<div class="gempty">'
       + '<button class="ib" data-g="file" title="從文字檔做成目標圖">'+icon('upload',26)+'</button><button class="ib" data-g="root" title="新增目標">'+icon('plus',26)+'</button></div>'
     : '<div class="gtree"><div class="gz now" title="現在能做的">'+'現在</div><div class="gz late" title="之後">'+'之後</div><svg></svg>'+goalShown(null).filter(n=>!n.xy).map(n=>goalNode(n, true).h).join('')+(goalPeek.top.length ? goalGhost(goalPeek.top, 'ptop', goalColor(goalUp(goalPeek.top[0]).at(-1))) : '')
-      + '<button class="groot" data-g="root" title="新增一個最上層的目標（還沒接上的格子拉到這裡，也會變成最上層）">'+icon('plus',15)+'新增</button>'
       + goalShown(null).filter(n=>n.xy).map(n=>{ for(const d of goalWait(n)) goalEdges.push(['@'+d.id, 'n'+n.id, goalColor(goalUp(d).at(-1)), false, true]);
           return '<div class="gfree" style="left:max(8px,calc(var(--x) + '+n.xy[0]+'px));top:'+Math.max(0, n.xy[1])+'px">'+goalNode(n).h+'</div>'; }).join('')+'</div>';
   drawLines();
@@ -431,7 +430,7 @@ let goalX = 0;                                               // 共用那條直�
 function drawLines(){
   const tree = $('gMap').querySelector('.gtree'); if(!tree || !tree.offsetParent) return;
   if(isMob()){                                               // 從電腦的寬度縮成手機：把電腦排的位置清掉
-    for(const e of tree.querySelectorAll('.gout,.groot,[style*="margin-left"]')){ e.classList.remove('gout'); e.style.left = e.style.top = e.style.marginLeft = e.style.marginTop = ''; }
+    for(const e of tree.querySelectorAll('.gout,[style*="margin-left"]')){ e.classList.remove('gout'); e.style.left = e.style.top = e.style.marginLeft = ''; }
     tree.style.minWidth = tree.style.minHeight = ''; return;
   }
   // 先量最寬的一列到哪裡，直線放在那裡；再把每一列往右推：葉子的右緣靠齊直線，「之後」的小點壓在直線上
@@ -473,13 +472,6 @@ function drawLines(){
   tree.style.minWidth = 'max(100%,'+Math.max(goalX+240, ...out.map(e=>box(e).r+30))+'px)';
   tree.style.minHeight = 'max(100%,'+Math.max(0, ...put.map(g=>g.top+g.h+18))+'px)';
   tree.style.setProperty('--x', goalX+'px');
-  // 「＋ 新增」不要被放在左邊的空格子蓋住：往下讓
-  const add = tree.querySelector('.groot');
-  if(add){
-    add.style.marginTop = ''; const g = box(add), W = add.offsetWidth;
-    const low = [...tree.querySelectorAll('.gfree')].map(box).filter(b=>b.l<g.l+W && b.r>g.l && b.t+b.h>g.t-8).sort((a, b)=>a.t-b.t).reduce((y, b)=>b.t<y+g.h+8 ? Math.max(y, b.t+b.h+12) : y, g.t);
-    if(low>g.t) add.style.marginTop = low-g.t+'px';
-  }
   tree.classList.toggle('only', !!layout.gNow);
   const pos = new Map();
   for(const e of tree.querySelectorAll('[data-k]')){ const r = e.getBoundingClientRect(); pos.set(e.dataset.k, {l:r.left-o.left, r:r.right-o.left, y:(r.top+r.bottom)/2-o.top, out:!!e.closest('.gout')}); }
@@ -552,8 +544,7 @@ function renderGoalPop(){
   $('goalBox').innerHTML = '<input id="gName" data-e="t" placeholder="目標名字" value="'+esc(n.t)+'">'
     + '<div class="gbtns">'+(goalMark(n) ? '' : btn('done', 'checkc', n.rep ? '整個完成' : '完成', n.rep ? '不用再每天做了' : '做完了', !!n.done)+btn('rep', 'repeat', '每天做', '每天重新打勾', !!n.rep))
       + (n.after.length && !sub[1] ? btn('mark', 'join', '只是標註', '不是要做的事，只是「前面這幾個都做完」的名字；都做完就自動完成', !!n.mark) : '')
-      + (n.p!=null && !goalMark(n) && !goalLoose(n) && !goalDone(n) ? btn('now', 'check', '現在要做', '關掉 = 之後再做', goalState(n)==='now') : '')
-      + (n.xy ? btn('top', 'tree', '變成最上層', '變成和其他最上層的目標同一級') : '')+'</div>'
+      + (n.p!=null && !goalMark(n) && !goalLoose(n) && !goalDone(n) ? btn('now', 'check', '現在要做', '關掉 = 之後再做', goalState(n)==='now') : '')+'</div>'
     + row('屬於', '<select data-e="p">'+goalOptions(x=>!sub.includes(x), n.xy ? '（還沒接上）' : '（最上層）')+'</select>')
     + row('要先完成', '<span class="gchips">'+n.after.map(id=>'<button class="chip" data-e="unafter" data-v="'+id+'" title="移除">'+esc(goalName(goalBy(id)))+' ×</button>').join('')
       + '<select data-e="after">'+goalOptions(x=>!up.includes(x) && !n.after.includes(x.id) && !goalDone(x) && !goalLoops(n, x), n.after.length ? '再加一個…' : '不用等，現在就能做')+'</select></span>')
@@ -581,7 +572,6 @@ function goalEdit(e, a, v){
   else if(a==='rep'){ if(n.rep) delete n.rep; else n.rep = true; }
   else if(a==='after'){ if(v) goalAfter(n, [...n.after, +v].map(goalBy)); }
   else if(a==='unafter') n.after = n.after.filter(id=>id!==+v);
-  else if(a==='top') goalMove(n, null, 'in');
   else if(a==='p') goalMove(n, v ? goalBy(+v) : null, 'in');
   else if(a==='link') n.links.push({n:'', u:''});
   else if(a==='unlink') n.links.splice(+v, 1);
@@ -650,10 +640,9 @@ function initGoals(){
   box.addEventListener('keydown', e=>{ if(e.key==='Enter' && !e.isComposing && e.target.matches('input')){ e.preventDefault(); closeGoal(); } });
 
   // 拖曳：放在別的目標：上下緣或兩格中間 = 換順序，右半邊 = 接在它後面（做完它才做），左半邊 = 放進去；直線左邊的不會變成「之後」：有下一層的 = 放進去，沒有的 = 換順序；直線右邊 = 接在那一列後面
-  const m = $('gMap'), clear = ()=>m.querySelectorAll('.d-in,.d-up,.d-down,.d-next,.d-top').forEach(x=>x.classList.remove('d-in','d-up','d-down','d-next','d-top'));
+  const m = $('gMap'), clear = ()=>m.querySelectorAll('.d-in,.d-up,.d-down,.d-next').forEach(x=>x.classList.remove('d-in','d-up','d-down','d-next'));
   // 放在哪：{el, to, how, tip}。tip = 拖的時候跟著滑鼠的字，先說放開會怎樣
   const q = n => '「'+goalName(n)+'」', kids = p => p.parentElement.querySelector(':scope > .gk');
-  const inTop = x=>{ const add = m.querySelector('.groot')?.getBoundingClientRect().left, R = [...m.querySelectorAll('.gp.root,.groot')].map(p=>p.getBoundingClientRect()).filter(r=>r.left<add+9).map(r=>r.right); return !!R.length && x<=Math.max(...R); };   // 最上層那一欄
   const spot = e=>{
     const D = goalMoving(), p = e.target.closest('.gp'); if(!D.length) return null;
     const own = D.flatMap(goalSub);
@@ -664,10 +653,7 @@ function initGoals(){
     };
     const dot = e.target.closest('.gdot'); if(dot) return next(dot, null, dot.dataset.w.split(',').map(x=>goalBy(+x)));
     const over = p && goalBy(+p.dataset.id);                 // 還沒接上的格子：在空白處就只是搬位置
-    if(D.every(n=>n.xy) && (!p || own.includes(over))){      // 拉到最左邊那一欄 = 變成最上層
-      if(e.target.closest('.groot') || inTop(e.clientX)) return {el:m.querySelector('.groot'), how:'top', tip:'變成最上層的目標'};
-      return {el:tip, how:'free', tip:'放在這裡'};
-    }
+    if(D.every(n=>n.xy) && (!p || own.includes(over))) return {el:tip, how:'free', tip:'放在這裡'};
     const left = el=>!el.closest('.gout,.gfree');             // 直線左邊 = 現在要做的
     const pre = el=>left(el) && D.some(n=>n.p!=null && goalState(n)!=='now') ? '現在做，' : '';
     const side = (el, to, up)=>({el, to, how:up?'up':'down', tip:pre(el)+'排在'+q(to)+(up?'上面':'下面')});
@@ -707,7 +693,6 @@ function initGoals(){
     for(const id of ids){
       const n = goalBy(id);
       if(t.how==='free'){ n.xy = [Math.round(n.xy[0]+e.clientX+m.scrollLeft-grab[0]), Math.max(0, Math.round(n.xy[1]+e.clientY+m.scrollTop-grab[1]))]; continue; }
-      if(t.how==='top'){ goalMove(n, null, 'in'); continue; }
       if(t.how==='next'){ goalAfter(n, t.deps.map(goalBy)); continue; }
       if(t.how==='line'){ goalSetNow(n, !t.late); continue; }      // 過線：只換現在／之後
       if(t.how==='up' || t.how==='down'){ goalBeside(n, goalBy(to), t.how); continue; }
@@ -754,7 +739,6 @@ function initGoals(){
   });
   m.addEventListener('dblclick', e=>{                        // 空白處點兩下：放一個空格子
     const tree = m.querySelector('.gtree'); if(!tree || isMob() || e.target.closest('.gp,.gcb,.gdot,.gpeek,button,a')) return;
-    if(inTop(e.clientX)) return addGoal(null);               // 最左邊那一欄：直接新增最上層的
     const o = tree.getBoundingClientRect(); addFree(e.clientX-o.left-12, e.clientY-o.top-14);
   });
   // 框選：在空白處按住拉一個框；點一下空白處或 Esc 取消，Ctrl+點 加減一個，Delete 刪掉選到的
